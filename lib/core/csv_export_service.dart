@@ -1,12 +1,9 @@
 // lib/core/csv_export_service.dart
 //
-// EKLENDİ (08.07.2026 — "Excel export" talimatı): 'excel' paketi, projenin
-// zaten kullandığı 'pdf' paketiyle ÇÖZÜLEMEZ bir sürüm çakışması içindeydi
-// (ikisi de farklı 'xml' sürümü istiyor — pub.dev'de her iki paket de
-// güncel olduğu için bu çakışma kalıcı, "override" ile zorlamak PDF
-// export'u riske atar). Bunun yerine bağımlılıksız 'csv' paketiyle
-// Excel'in doğrudan açabildiği .csv dosyası üretilir — kullanıcı
-// tarafından "Excel export" olarak istenen ihtiyacı karşılar.
+// 'excel' paketi, projenin kullandığı 'pdf' paketiyle çözülemeyen bir sürüm
+// çakışması içinde (ikisi de farklı 'xml' sürümü istiyor). Bunun yerine
+// bağımlılıksız 'csv' paketiyle, Excel'in doğrudan açabildiği .csv dosyası
+// üretilir.
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -14,10 +11,8 @@ import 'package:csv/csv.dart' as csv;
 import 'package:file_picker/file_picker.dart';
 
 class CsvExportService {
-  /// [filterSummary] EKLENDİ (09.07.2026 — "PDF/Excel her kategoride
-  /// filtrelere özel olmalı" talimatı): PDF'teki ile aynı amaç — dosyanın
-  /// başına, o an aktif olan filtrelerin okunabilir özetini ayrı satırlar
-  /// olarak ekler (asıl veri tablosunu bozmadan, üstüne).
+  /// [filterSummary] verilirse, dosyanın başına o an aktif filtrelerin
+  /// okunabilir özetini ayrı satırlar olarak ekler.
   static Future<void> exportReportRows(
     List<Map<String, dynamic>> rows, {
     required String title,

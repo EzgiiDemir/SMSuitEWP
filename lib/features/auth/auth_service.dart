@@ -1,14 +1,7 @@
 // lib/features/auth/auth_service.dart
 //
-// GÜNCELLENDİ (08.07.2026) — Swagger UI üzerinden ("Try it out") gerçek,
-// başarılı bir /api/Login çağrısı yapılıp tam istek + yanıt canlıda
-// doğrulandı. Artık TAHMİN YOK — gerçek şema:
-//
-//   POST /api/Login?password=Password1        ← SABİT bir "server şifresi"
-//                                                 (API-seviyesi ortak sır,
-//                                                 kullanıcının kendi şifresi
-//                                                 DEĞİL — her kullanıcı için
-//                                                 aynı, sabit metin).
+// POST /api/Login?password=Password1 — "Password1" sabit bir API-seviyesi
+// ortak sır, kullanıcının kendi şifresi değildir (her kullanıcı için aynı).
 //   Body: {"userName": "<kod>", "password": "<kullanıcının kendi şifresi>"}
 //
 //   200 yanıtı:
@@ -24,8 +17,8 @@
 //     "expiresAt": "...", "createdAt": "..."
 //   }
 //
-// Mobil uygulama SQL Server'ı HİÇ GÖRMEZ.
-// SM Mobile API'ye hiç ulaşılamazsa OfflineSessionCache devreye girer.
+// Mobil uygulama SQL Server'ı hiç görmez. SM Mobile API'ye hiç
+// ulaşılamazsa OfflineSessionCache devreye girer.
 
 import '../../core/offline_session_cache.dart';
 import '../../core/session.dart';
@@ -66,8 +59,8 @@ class AuthService {
       );
 
       if (res.statusCode == 401 || res.statusCode == 404) {
-        // Sunucu geçersiz kimlik bilgisi için 401 yerine 404 da dönebiliyor
-        // (bu oturumda canlıda gözlemlendi) — ikisi de "giriş başarısız" sayılır.
+        // Sunucu geçersiz kimlik bilgisi için 401 yerine 404 da dönebiliyor —
+        // ikisi de "giriş başarısız" sayılır.
         return const AuthResult(
           success: false,
           errorMessage: 'Kullanıcı kodu veya şifre hatalı.',

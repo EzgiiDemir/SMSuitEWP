@@ -1,14 +1,9 @@
 // lib/features/customers/customer_card_model.dart
 //
-// /api/CurrentCards'tan gelen gerçek CurrentCardView şemasının (swagger.json,
-// 2026-06-29 doğrulaması — alan adları Türkçe/özel karakterli, canlı API'den
-// AYNEN bu şekilde gelir) ihtiyaç duyulan alt kümesi.
-//
-// GÜNCELLENDİ (10.07.2026 — "finansal hesaplamalar tüm kategorileri
-// etkilesin" talimatı): paraBİrİmİKodu/paraBİrİmİSembolü eklendi — canlı
-// veriyle doğrulandı (10.07.2026), cari bakiyeleri GERÇEKTEN farklı para
-// birimlerinde olabiliyor (ör. TL, EUR karışık). TL karşılığı
-// CurrencyService üzerinden hesaplanır.
+// /api/CurrentCards'tan gelen CurrentCardView şemasının (alan adları
+// Türkçe/özel karakterli, API'den aynen bu şekilde gelir) ihtiyaç duyulan
+// alt kümesi. Cari bakiyeleri farklı para birimlerinde olabiliyor (ör. TL,
+// EUR karışık) — TL karşılığı CurrencyService üzerinden hesaplanır.
 
 import '../../core/currency_service.dart';
 
@@ -61,13 +56,12 @@ class CustomerCard {
   bool get isOverLimit => creditLimit > 0 && balance > creditLimit;
   bool get hasDebt => balance > 0;
 
-  /// EKLENDİ (08.07.2026 — "kalan limit / toplam risk" talebi): sunucudan
-  /// AYRI bir alan olarak gelmiyor, mevcut bakiye/limit alanlarından
-  /// hesaplanıyor — hiçbir yeni veri uydurulmadı, sadece basit aritmetik.
+  /// Sunucudan ayrı bir alan olarak gelmiyor, bakiye/limit alanlarından
+  /// hesaplanır.
   double get remainingLimit => creditLimit > 0 ? (creditLimit - balance) : 0;
   double get totalRisk => isOverLimit ? (balance - creditLimit) : 0;
 
-  /// Bakiyenin TL karşılığı — kur verisi yoksa null (UYDURULMAZ).
+  /// Bakiyenin TL karşılığı — kur verisi yoksa null.
   double? get balanceInTl => CurrencyService.instance.convertToTl(balance, currencyCode);
 
   /// PDF export için (PdfExportService.exportReportRows) düz satır.
@@ -138,12 +132,12 @@ class CustomerMovement {
       };
 }
 
-/// GET /api/CurrentCards/due-check?currentCode=... — canlıda doğrulandı
-/// (10.07.2026): {currenT_CODE, overduE_VOUCHER_COUNT, overduE_TOTAL_AMOUNT,
+/// GET /api/CurrentCards/due-check?currentCode=... yanıt şeması:
+/// {currenT_CODE, overduE_VOUCHER_COUNT, overduE_TOTAL_AMOUNT,
 /// statuS_MESSAGE, iS_OVERDUE}. Sunucu alan adları tutarsız büyük/küçük
-/// harfle geliyor (ham SQL sütun adı serileştirme kalıntısı, ör.
-/// "currenT_CODE") — bu tipli model sayesinde bu ham adlar kullanıcıya
-/// ASLA gösterilmez, sadece Türkçe etiketlerle sunulur (bkz. toRow()).
+/// harfle geliyor (ham SQL sütun adı serileştirme kalıntısı) — bu tipli
+/// model sayesinde bu ham adlar kullanıcıya gösterilmez, sadece Türkçe
+/// etiketlerle sunulur.
 class DueCheckInfo {
   final String currentCode;
   final int overdueVoucherCount;

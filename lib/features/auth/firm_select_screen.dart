@@ -188,12 +188,10 @@ class FirmSelectScreen extends StatelessWidget {
                     color: cs.onSurfaceVariant)),
             const SizedBox(height: 8),
             Text(
-              // DÜZELTME (07.07.2026 — temizlik): burada sabit '001' firma
-              // koduna düşen bir "Varsayılan ile Devam Et" seçeneği vardı —
-              // bu GERÇEK BİR VERİ İZOLASYONU RİSKİYDİ (Tüm Problemler
-              // raporu §Güvenlik/Yüksek): '001' rastgele/var olmayan bir kod,
-              // gerçekten var olsa bile YANLIŞ müşterinin verisine bağlanmak
-              // anlamına gelebilirdi. Firma kodu asla tahmin edilmemeli.
+              // Kasıtlı olarak sabit/varsayılan bir firma koduyla "devam et"
+              // seçeneği YOK — çok kiracılı bir sistemde tahmini bir firma
+              // koduyla ilerlemek yanlış müşterinin verisine bağlanma riski
+              // taşır. Firma kodu asla tahmin edilmez.
               isOffline
                   ? 'Önbellekte kayıtlı firma yok. Sunucuya bağlanıp tekrar giriş yapmayı deneyin.'
                   : 'Sunucu firma listesi döndürmedi. Lütfen tekrar deneyin; sorun devam ederse yöneticinizle iletişime geçin.',

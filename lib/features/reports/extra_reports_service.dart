@@ -4,13 +4,11 @@ import '../../core/sm_mobile_client.dart';
 import 'extra_report_model.dart';
 
 class ExtraReportsService {
-  // DÜZELTME (09.07.2026 — canlıda doğrulandı): 'minProfitMargin' ile daha
-  // önce görülen sorunun AYNISI — startDate/endDate sunucuda swagger'da
-  // 'required' işaretli olmamasına RAĞMEN boş bırakılınca HTTP 400
-  // döndürüyor (canlı test, 09.07.2026):
-  //   /api/Vouchers/report → "Başlangıç ve bitiş tarihleri gerekli"
-  // Bu yüzden bu raporlar artık HİÇBİR ZAMAN tarihsiz çağrılmıyor —
-  // kullanıcı seçmediyse makul bir varsayılan aralık gönderiliyor.
+  // startDate/endDate swagger'da 'required' işaretli olmasa da, boş
+  // bırakılınca /api/Vouchers/report HTTP 400 ("Başlangıç ve bitiş
+  // tarihleri gerekli") döndürür. Bu yüzden bu raporlar hiçbir zaman
+  // tarihsiz çağrılmaz — kullanıcı seçmediyse makul bir varsayılan aralık
+  // gönderilir.
   static DateTime _defaultStart(int daysBack) => DateTime.now().subtract(Duration(days: daysBack));
   static DateTime _defaultEnd(int daysForward) => DateTime.now().add(Duration(days: daysForward));
 
@@ -27,19 +25,15 @@ class ExtraReportsService {
   }
 
   /// GET /api/Vouchers/report?isPaymentDone=false — ödenmemiş evraklar.
-  /// Yanıt şeması swagger'da BELGESİZ ama canlı testte doğrulandı: düz
-  /// dizi, gerçek `Voucher`-benzeri alanlar (voucherNo, currentCode,
-  /// voucherRemainderAmount, issueDate, documentType, ...) — bkz.
-  /// UnpaidVoucher.fromJson (extra_report_model.dart).
-  /// `startDate`/`endDate` boş bırakılırsa sunucu HTTP 400 veriyor
-  /// ("Başlangıç ve bitiş tarihleri gerekli", canlı doğrulandı) — bu yüzden
-  /// her zaman gönderilir. NOT: 'isPaymentDone' de her zaman açıkça
-  /// gönderilir (aynı sebep — bkz. minProfitMargin dersi).
+  /// Yanıt şeması swagger'da belgesiz, gerçek `Voucher`-benzeri alanlar
+  /// döner (voucherNo, currentCode, voucherRemainderAmount, issueDate,
+  /// documentType, ...) — bkz. UnpaidVoucher.fromJson (extra_report_model.dart).
+  /// `startDate`/`endDate` ve `isPaymentDone` her zaman açıkça gönderilir
+  /// (boş bırakılırsa sunucu HTTP 400 döner).
   ///
-  /// ⚠️ BİLİNEN SUNUCU HATASI (canlı doğrulandı, 09.07.2026): SMSUIT_DAU ve
-  /// VOLTECH firma veritabanlarında bu uç HTTP 400 + "'usp_GetVouchers'
-  /// saklı yordamı bulunamadı" hatası veriyor — sadece SMMOBILE (firma 4)
-  /// çalışıyor. Bu istemci tarafında düzeltilemez; ilgili saklı yordamın
+  /// Bilinen sunucu kısıtı: SMSUIT_DAU ve VOLTECH firma veritabanlarında bu
+  /// uç HTTP 400 + "'usp_GetVouchers' saklı yordamı bulunamadı" hatası
+  /// veriyor — sadece SMMOBILE (firma 4) çalışıyor. İlgili saklı yordamın
   /// diğer firma DB'lerine de eklenmesi backend'den istenmeli.
   static Future<List<UnpaidVoucher>> getUnpaidVouchers({
     DateTime? startDate,
@@ -57,10 +51,10 @@ class ExtraReportsService {
 
   static List<Map<String, dynamic>> _normalizeRows(int? statusCode, dynamic data) {
     if (statusCode != 200) {
-      // Sunucu çoğu hata durumunda düz metin veya {title:...} bir problem-
-      // details gövdesi döndürüyor (canlı doğrulandı) — varsa bu, "sunucu
-      // beklenmeyen yanıt döndü" gibi anlamsız bir mesajdan çok daha
-      // kullanışlı (ör. "'usp_GetVouchers' saklı yordamı bulunamadı").
+      // Sunucu hata durumunda düz metin veya {title:...} bir problem-details
+      // gövdesi döndürebiliyor — varsa bu, "sunucu beklenmeyen yanıt döndü"
+      // gibi anlamsız bir mesajdan çok daha kullanışlı (ör. "'usp_GetVouchers'
+      // saklı yordamı bulunamadı").
       String? serverMsg;
       if (data is String && data.trim().isNotEmpty) serverMsg = data.trim();
       if (data is Map) {
@@ -70,8 +64,8 @@ class ExtraReportsService {
     }
     if (data is List) return data.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
     if (data is Map) {
-      // Bazı raporlar (ör. cheque-report → {"rows":[...], "summary":{...}})
-      // diziyi doğrudan değil bir anahtarın altında sarmalanmış döndürüyor.
+      // Bazı raporlar diziyi doğrudan değil bir anahtarın altında
+      // sarmalanmış döndürebiliyor.
       for (final key in const ['rows', 'items', 'data', 'result']) {
         final inner = data[key];
         if (inner is List) return inner.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();

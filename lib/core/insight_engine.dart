@@ -1,14 +1,11 @@
 // lib/core/insight_engine.dart
 //
-// EKLENDİ (08.07.2026 — kullanıcı kararı: yerel kural-tabanlı analiz,
-// dış LLM/API YOK — maliyetsiz, hep çalışır, internet gerektirmez).
-// GÜNCELLENDİ (08.07.2026 — "Yapay Zeka Destekli Analiz" talimatı): şablon
-// genişletildi — sorun özeti, olası neden, risk, finansal etki, operasyonel
-// etki, öncelik, çözüm önerileri, aksiyon önerileri. Hiçbir veri UYDURULMAZ
-// — hepsi elimizdeki gerçek sayılardan (stok/eşik/marj/bakiye/limit/tarih
-// farkları) hesaplanır. "AI" burada bir dış model değil, gerçek veriyi
-// okunabilir Türkçeye çeviren bir kural motorudur — bu açıkça böyle
-// etiketlenir (bkz. insight_panel.dart).
+// Yerel, kural tabanlı analiz motoru — dış bir LLM/API kullanmaz,
+// internet gerektirmez. Her kategori için sorun özeti, olası neden, risk,
+// finansal/operasyonel etki, öncelik ve çözüm önerisi üretir; hepsi elde
+// bulunan gerçek sayılardan (stok/eşik/marj/bakiye/limit/tarih farkları)
+// hesaplanır. Bu bir dış yapay zeka modeli değildir — gerçek veriyi
+// okunabilir Türkçeye çeviren bir kural motorudur (bkz. insight_panel.dart).
 
 import '../features/customers/customer_card_model.dart';
 import '../features/stock/stock_card_model.dart';
@@ -444,11 +441,9 @@ class InsightEngine {
   }
 
   // ── TEK bir satırın detay analizi (RowDetailSheet için) ─────────────────
-  // EKLENDİ (09.07.2026 — "detay kartına AI yorumu" talimatı): kart
-  // detayına dokununca gösterilecek, O SATIRA özel yorum. Şema belgesiz
-  // (Map) satırlarda hiçbir alan adı KESİN varsayılmaz — sayısal görünen
-  // alanlar otomatik taranır, en dikkat çekici (mutlak değeri en büyük,
-  // negatif olan öncelikli) alan öne çıkarılır.
+  // Şema belgesiz (Map) satırlarda hiçbir alan adı varsayılmaz — sayısal
+  // görünen alanlar otomatik taranır, en dikkat çekici (mutlak değeri en
+  // büyük, negatif olan öncelikli) alan öne çıkarılır.
   static Insight analyzeSingleGenericRow(String categoryLabel, Map<String, dynamic> row) {
     final numericFields = <String, num>{};
     for (final e in row.entries) {

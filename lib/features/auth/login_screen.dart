@@ -102,8 +102,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       await settings.setSmMobileServiceCode(codeCtrl.text);
                       bool ok;
                       try {
-                        // GÜNCELLENDİ (07.07.2026 — temizlik): /api/ewp/thresholds
-                        // gerçek sunucuda yok (404) — gerçekten var olan bir uç kullanılıyor.
                         final res = await SmMobileClient.instance.get(
                           '/api/NotificationSettings',
                           includeFirmCode: false,
@@ -112,11 +110,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       } catch (_) {
                         ok = false;
                       }
-                      // DÜZELTME: sunucu yanıt vermekte gecikirse (bu oturumda
-                      // canlıda tekrar tekrar görüldü) kullanıcı diyaloğu kapatıp
-                      // gidebilir — istek dönene kadar dialog artık ağaçta
-                      // olmayabilir. setState'i çağırmadan önce kontrol edilir
-                      // (bkz. "setState() called after dispose()" hatası).
+                      // Sunucu yanıt vermekte gecikirse kullanıcı diyaloğu
+                      // kapatıp gidebilir — istek dönene kadar dialog artık
+                      // ağaçta olmayabilir, setState'ten önce kontrol edilir.
                       if (!dialogContext.mounted) return;
                       setDialogState(() {
                         testMsg = ok

@@ -1,15 +1,11 @@
 // lib/features/notifications/notification_reports_screen.dart
 //
-// /api/NotificationReport/* uçlarının DETAYLI liste görünümü — bildirimlerin
+// /api/NotificationReport/* uçlarının detaylı liste görünümü — bildirimlerin
 // arkasındaki gerçek ürün/cari satırlarını gösterir (ör. "Düşük Stok: 12
 // ürün" bildirimine dokununca hangi 12 ürün olduğunu burada görürsünüz).
-//
-// GÜNCELLENDİ (10.07.2026 — "tüm metinler Türkçe, ham JSON gösterilmesin"
-// talimatı): alan adları artık CANLIDA doğrulandı (bkz.
-// native_notification_report_models.dart) — her satır tipli bir modelden
-// (LowStockRow/BelowCostRow/BelowProfitMarginRow/OverdueAccountRow) üretilen
-// Türkçe toRow() çıktısını gösterir, ham sunucu alan adı (mevcutStok,
-// sellingPriceCurrencySymbol, ...) hiçbir yerde görünmez.
+// Her satır tipli bir modelden (bkz. native_notification_report_models.dart)
+// üretilen Türkçe toRow() çıktısını gösterir; ham sunucu alan adları
+// kullanıcıya gösterilmez.
 
 import 'package:flutter/material.dart';
 import '../../core/csv_export_service.dart';
@@ -45,20 +41,19 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
   // Filtreler
   final _minStokCtrl = TextEditingController(text: '0');
   int _priceIndex = 1;
-  // DÜZELTME (08.07.2026): sunucu bu değeri zorunlu istiyor (boşsa HTTP 400
-  // döner) — alan boş görünüp arka planda 400 almak yerine, gerçekte
-  // gönderilecek değeri baştan gösteriyoruz.
+  // Sunucu bu değeri zorunlu istiyor (boşsa HTTP 400 döner) — alan boş
+  // görünüp arka planda 400 almak yerine, gerçekte gönderilecek değeri
+  // baştan gösteriyoruz.
   final _minMarginCtrl = TextEditingController(text: '20');
   final _currentCodeCtrl = TextEditingController();
 
-  // EKLENDİ (08.07.2026 — UI/UX turu): sonuç içi arama. Alan adları
-  // doğrulanmadığı için belirli bir kolona göre değil, satırdaki TÜM
-  // değerlere göre arar — hangi alan barkot/isim/kod olursa olsun çalışır.
+  // Sonuç içi arama — belirli bir kolona göre değil, satırdaki tüm
+  // değerlere göre arar.
   final _searchCtrl = TextEditingController();
   String _searchText = '';
 
-  // EKLENDİ (09.07.2026 — "görüldü" mekanizması): satır listeden KALKMAZ,
-  // isteyen "Sadece Görülmeyenler" ile daraltabilir (bkz. row_detail_sheet.dart).
+  // "Görüldü" işareti listeden satırı kaldırmaz, isteyen "Sadece
+  // Görülmeyenler" ile daraltabilir (bkz. row_detail_sheet.dart).
   Set<String> _seenKeys = {};
   bool _onlyUnseen = false;
 
@@ -145,13 +140,9 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
     }
   }
 
-  /// EKLENDİ (09.07.2026 — "kart tıklayınca detay+AI yorumu" talimatı).
-  // GÜNCELLENDİ (10.07.2026 — "vadesi geçmiş listesinden bir cariye
-  // girildiğinde toplam bakiye ve tutarları yerel para formatında göster"
-  // talimatı): Vadesi Geçmiş Cari satırları artık ham satır paneli yerine
-  // GERÇEK cari kart detayına (CustomerDetailScreen) götürür — bu ekran
-  // zaten bakiye/limit/vade bilgisini doğru para birimi ve Türkçe sayı
-  // formatıyla (302.444,87 TL) gösteriyor.
+  // Vadesi Geçmiş Cari satırları ham bir satır paneli yerine gerçek cari
+  // kart detayına (CustomerDetailScreen) götürür — o ekran bakiye/limit/
+  // vade bilgisini doğru para birimi ve Türkçe sayı formatıyla gösterir.
   void _openRowDetail(Map<String, dynamic> row) {
     if (_type == NativeNotificationType.overdueAccounts) {
       final code = row['Cari Kodu']?.toString();
@@ -193,10 +184,9 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
     }
   }
 
-  // EKLENDİ (10.07.2026): tipli satırlar — hem Türkçe toRow() (liste
-  // gösterimi) hem de InsightEngine'in "Giriş-Gelişme-Sonuç-Çözüm" formatlı
-  // kesin analizini üretebilmek için (bkz. analyzeSingleLowStock vb.) ham
-  // liste de saklanır.
+  // Tipli satırlar hem Türkçe toRow() (liste gösterimi) hem de
+  // InsightEngine'in "Giriş-Gelişme-Sonuç-Çözüm" formatlı analizini
+  // üretebilmek için (bkz. analyzeSingleLowStock vb.) ayrıca saklanır.
   List<LowStockRow> _lowStockRows = [];
   List<BelowCostRow> _belowCostRows = [];
   List<BelowProfitMarginRow> _belowMarginRows = [];
@@ -288,8 +278,7 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
           IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
         ],
       ),
-      // GÜNCELLENDİ (10.07.2026 — "üstte kategori sekmesi olmasın" talimatı):
-      // kategori seçici kaldırıldı — bu ekran SADECE widget.initialType ile
+      // Bu ekranda kategori seçici yok — sadece widget.initialType ile
       // gelinen tek kategoriyi gösterir. Başka kategoriye geçmek için
       // kullanıcı geri dönüp ilgili bildirim/karta tekrar dokunur.
       body: ResponsiveCenter(child: Column(children: [
@@ -394,13 +383,10 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
               )),
               FilledButton(onPressed: _load, child: const Text('Uygula')),
             ]),
-            // EKLENDİ (10.07.2026 — "düşük stok hesaplama mantığını netleştir"
-            // talimatı): canlı testle doğrulandı (minStokEsigi=0 → 52 kayıt,
-            // minStokEsigi=1000 → 1868 kayıt) — bu TEK, GENEL bir eşik
-            // değeridir; ürünün kendi tanımlı minimum stok seviyesi (Stok
-            // Kartları → "Min. Altı" filtresinin kullandığı MIN_AMOUNT alanı)
-            // İLE İLGİSİ YOKTUR. Burada girilen değerin altında mevcut stoku
-            // olan TÜM ürünler (ürüne özel eşik ne olursa olsun) listelenir.
+            // Bu, tek/genel bir eşik değeridir; ürünün kendi tanımlı
+            // minimum stok seviyesi (Stok Kartları → "Min. Altı" filtresinin
+            // kullandığı MIN_AMOUNT alanı) ile ilgisi yoktur — girilen
+            // değerin altında mevcut stoku olan tüm ürünler listelenir.
             const Padding(
               padding: EdgeInsets.only(top: 6, bottom: 2),
               child: Text(
@@ -422,11 +408,10 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
               field(DropdownButtonFormField<int>(
                 initialValue: _priceIndex,
                 decoration: const InputDecoration(labelText: 'Fiyat Kademesi', isDense: true, border: OutlineInputBorder()),
-                // GÜNCELLENDİ (08.07.2026): "Satış 1/2/3" hangi iş anlamına
-                // (perakende/toptan/bayi gibi) geldiği ERP kurulumuna göre
-                // değişir, backend'den kesin karşılığı doğrulanmadı — bu
-                // yüzden uydurma bir isim (ör. "Perakende") KULLANILMIYOR,
-                // ne olduğu açıkça anlatılıyor (bkz. aşağıdaki not).
+                // "Satış 1/2/3" hangi iş anlamına (perakende/toptan/bayi
+                // gibi) geldiği ERP kurulumuna göre değişir — bu yüzden
+                // uydurma bir isim kullanılmaz, ne olduğu açıkça anlatılır
+                // (bkz. aşağıdaki not).
                 items: const [1, 2, 3]
                     .map((v) => DropdownMenuItem(value: v, child: Text('Satış Fiyatı $v')))
                     .toList(),

@@ -1,21 +1,10 @@
 // lib/features/customers/customer_detail_screen.dart
 //
-// EKLENDİ (08.07.2026 — kullanıcı talimatı): bir cari kartına dokununca
-// "detaylı evrağın ne olduğunu" gösterir (GET /api/CurrentCards/movements/
-// {currentCode}) ve bu listeyi PDF olarak dışa aktarabilir.
-// GÜNCELLENDİ (08.07.2026 — "1.1/1.2 Limit aşımı detayları / Evrak detay
-// ekranı" talebi):
-//   - Kalan Limit / Toplam Risk artık gösteriliyor (mevcut bakiye/limit
-//     alanlarından hesaplanır, uydurma alan YOK).
-// GÜNCELLENDİ (10.07.2026 — kullanıcı talimatı):
-//   - Hareketin ek belge detay paneli (GET /api/CurrentTransactions ile
-//     açılan "Belge No" vb. panel) KALDIRILDI — kullanıcı bu ek adımı
-//     istemiyor, hareket listesi artık sadece bilgi amaçlı.
-//   - "Vade Bilgisi" (due-check) artık tipli DueCheckInfo modeliyle
-//     Türkçe etiketlerle gösteriliyor — ham "currenT_CODE" gibi sunucu
-//     alan adları kullanıcıya asla gösterilmiyor.
-//   - Bakiye/limit/vade tutarları Türkçe yerel sayı formatında
-//     (302.444,87 TL) gösteriliyor.
+// Bir cari kartının hareket/evrak geçmişini (GET /api/CurrentCards/movements/
+// {currentCode}) ve vade/gecikme durumunu (due-check) gösterir; liste PDF/
+// Excel olarak dışa aktarılabilir. Hareket satırları bilgi amaçlıdır, ek bir
+// belge detay paneli açmaz. Bakiye/limit/vade tutarları Türkçe yerel sayı
+// formatında (ör. 302.444,87 TL) gösterilir.
 
 import 'package:flutter/material.dart';
 import '../../core/csv_export_service.dart';
@@ -46,11 +35,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   DueCheckInfo? _dueCheck;
   bool _dueCheckLoading = true;
 
-  // EKLENDİ (09.07.2026 — "tarih filtresi desteklenen her yere eklensin"
-  // talimatı): GET /api/CurrentCards/movements/{currentCode} zaten
-  // startDate/endDate destekliyordu (bkz. CustomerService.getMovements),
-  // ama bu ekranda seçebilecek bir UI yoktu — tüm geçmiş tek seferde
-  // çekiliyordu.
+  // GET /api/CurrentCards/movements/{currentCode} startDate/endDate kabul
+  // eder (bkz. CustomerService.getMovements) — sunucu tarafında filtrelenir.
   DateTime? _startDate;
   DateTime? _endDate;
 
@@ -313,8 +299,7 @@ class _DueCheckCard extends StatelessWidget {
       );
 }
 
-/// GÜNCELLENDİ (10.07.2026 — kullanıcı talimatı): artık tıklanamıyor —
-/// ek belge detay paneli kaldırıldı, bu sadece bilgi amaçlı bir satır.
+/// Bilgi amaçlı, tıklanamayan bir hareket satırı.
 class _MovementTile extends StatelessWidget {
   final CustomerMovement movement;
   const _MovementTile({required this.movement});

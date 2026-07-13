@@ -1,9 +1,9 @@
 // lib/features/notifications/native_notifications_screen.dart
 //
-// Backend'in native /api/Notifications sistemi için liste ekranı — GERÇEK
-// sunucu-taraflı sayfalama kullanır (page/pageSize zaten API'de destekleniyor,
-// EWP tarafındaki gibi "tüm listeyi çekip istemcide filtrele" yaklaşımına
-// gerek yok).
+// Backend'in native /api/Notifications sistemi için liste ekranı — sunucu
+// taraflı sayfalama kullanır (page/pageSize API'de destekleniyor), Cari/
+// Stok ekranlarındaki gibi tüm listeyi tarayıp istemcide filtreleme
+// gerekmez.
 
 import 'package:flutter/material.dart';
 import '../../core/csv_export_service.dart';
@@ -137,11 +137,10 @@ class _NativeNotificationsScreenState extends State<NativeNotificationsScreen> {
     if (ok) _load();
   }
 
-  // EKLENDİ (10.07.2026 — "üstte kategori sekmesi olmasın, kullanıcı sadece
-  // seçtiği kategoriyi görsün" talimatı): rapor ekranı artık kategori
-  // değiştirme sekmesi göstermiyor — bu yüzden "Detaylı Rapor" butonu
-  // doğrudan bir kategoriye atlamak yerine ÖNCE kategori seçtiriyor, sonra
-  // seçilen TEK kategoriyi gösteren rapor ekranını açıyor.
+  // Rapor ekranı kategori değiştirme sekmesi göstermez — bu yüzden
+  // "Detaylı Rapor" butonu doğrudan bir kategoriye atlamak yerine önce
+  // kategori seçtirir, sonra seçilen tek kategoriyi gösteren rapor
+  // ekranını açar.
   static const _reportCategories = [
     NativeNotificationType.lowStock,
     NativeNotificationType.belowCost,

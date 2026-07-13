@@ -15,10 +15,8 @@ import 'customer_card_model.dart';
 import 'customer_detail_screen.dart';
 import 'customer_service.dart';
 
-/// EKLENDİ (09.07.2026 — "gelişmiş filtreleme" talimatı): tek bir "Limit
-/// Aşan" anahtarı yerine, CustomerCard'ta zaten hesaplanan GERÇEK
-/// durumlardan (isOverLimit/hasDebt) türetilen, birbirini dışlayan 4 durum.
-/// Hiçbiri uydurma değil — hepsi mevcut balance/creditLimit alanlarından.
+/// CustomerCard'ta zaten hesaplanan durumlardan (isOverLimit/hasDebt)
+/// türetilen, birbirini dışlayan 4 durum filtresi.
 enum CustomerStatusFilter { all, overLimit, hasDebtInLimit, noDebt }
 
 extension on CustomerStatusFilter {
@@ -54,14 +52,7 @@ extension on CustomerSort {
 }
 
 class CustomerCardsScreen extends StatefulWidget {
-  // EKLENDİ (09.07.2026 — "Cari Limit Aşıldı" Dashboard kategorisi):
-  // Dashboard'daki karta dokununca doğrudan "Limit Aşan" filtresi AÇIK
-  // olarak açılsın diye. Backend'de ayrı bir uç GEREKMEDİ — limit aşımı
-  // zaten /api/CurrentCards'tan gelen balance/creditLimit alanlarından
-  // istemci tarafında hesaplanıyordu (bkz. CustomerCard.isOverLimit),
-  // sadece Dashboard'da kendi kategori kartı yoktu.
-  final bool initialOnlyRisky;
-  const CustomerCardsScreen({super.key, this.initialOnlyRisky = false});
+  const CustomerCardsScreen({super.key});
   @override
   State<CustomerCardsScreen> createState() => _CustomerCardsScreenState();
 }
@@ -80,17 +71,15 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
   CustomerStatusFilter _statusFilter = CustomerStatusFilter.all;
   CustomerSort _sort = CustomerSort.nameAsc;
 
-  // DÜZELTME (08.07.2026): durum filtreleri (Limit Aşan vb.) önceden sadece
-  // o an yüklenmiş sayfayı süzüyordu — sonraki sayfalardaki cariler hiç
-  // görünmüyordu. Artık herhangi bir durum filtresi seçilince TÜM sayfalar
-  // taranır (ve ekran açılır açılmaz arka planda baştan taranır — bkz. altı).
+  // Durum filtreleri (Limit Aşan vb.) sunucudan sayfalı gelen tek bir
+  // sayfayı değil, TÜM cari listesini taramalıdır — aksi halde sonraki
+  // sayfalardaki eşleşmeler kaçırılır. Bu yüzden herhangi bir durum
+  // filtresi seçildiğinde tüm sayfalar taranır; tarama ekran açılır
+  // açılmaz (filtre "Tümü"yken bile) arka planda baştan başlar, böylece
+  // kullanıcı bir duruma baktığında gerçek sayı zaten hazırdır.
   List<CustomerCard>? _allCardsScanned;
   bool _scanLoading = false;
 
-  // DÜZELTME (09.07.2026 — "Limit Aşan (?)" şikayeti): sayı önceden SADECE
-  // kullanıcı filtreyi AÇTIĞINDA hesaplanıyordu — o ana kadar "?" görünüyordu.
-  // Artık tarama ekran açılır açılmaz ARKA PLANDA (filtre "Tümü"yken bile)
-  // başlar — kullanıcı bir duruma bakana kadar gerçek sayı zaten hazır olur.
   Future<void> _scanAll() async {
     if (_allCardsScanned != null || _scanLoading) return;
     setState(() => _scanLoading = true);
@@ -119,7 +108,6 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
     CurrencyService.instance.ensureLoaded().then((_) { if (mounted) setState(() {}); });
     _load();
     _scanAll();
-    if (widget.initialOnlyRisky) setState(() => _statusFilter = CustomerStatusFilter.overLimit);
   }
 
   @override
@@ -217,8 +205,7 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
     return result;
   }
 
-  /// EKLENDİ (09.07.2026 — "export filtrelere özel olmalı" talimatı): o an
-  /// ekranda aktif olan filtrelerin okunabilir özeti — dışa aktarılan
+  /// O an ekranda aktif olan filtrelerin okunabilir özeti — dışa aktarılan
   /// dosyanın başında gösterilir (bkz. Pdf/CsvExportService).
   String get _filterSummary {
     final parts = <String>[];
@@ -314,10 +301,6 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
                 style: const TextStyle(fontSize: 13),
               ),
               const SizedBox(height: 8),
-              // EKLENDİ (09.07.2026 — "gelişmiş filtreleme" talimatı):
-              // tek "Limit Aşan" yerine 4 durumdan biri seçilebilir + ayrı
-              // bir sıralama seçeneği — hepsi CustomerCard'ın zaten
-              // hesapladığı gerçek alanlardan (balance/creditLimit/dueDays).
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [

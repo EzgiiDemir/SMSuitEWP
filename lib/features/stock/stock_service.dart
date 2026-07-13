@@ -1,14 +1,13 @@
 // lib/features/stock/stock_service.dart
 //
-// Gerçek SM Mobile API'den (192.168.128.153) canlı stok kartı verisi
-// DOĞRUDAN çekilir (EwpLocalApi yok). Mock veri yoktur.
+// SM Mobile API'den canlı stok kartı verisi çeker.
 
 import '../../core/sm_mobile_client.dart';
 import 'stock_card_model.dart';
 
 class StockService {
-  // NOT: 192.168.128.153 büyük pageSize'larda (300+) zaman zaman 15-30sn'yi
-  // aşıyor. 100, ekranın "kaydırınca daha fazla yükle" mekanizmasıyla
+  // Büyük pageSize'larda (300+) sunucu yanıtı zaman zaman 15-30sn'yi
+  // aşabiliyor. 100, ekranın "kaydırınca daha fazla yükle" mekanizmasıyla
   // birlikte hem hızlı hem güvenilir.
   /// Hata durumunda fırlatır (yutmaz) — çağıran ekran "Sonuç bulunamadı"
   /// (gerçekten boş) ile "sunucuya ulaşılamadı" (hata) durumlarını
@@ -27,9 +26,8 @@ class StockService {
     throw Exception('Sunucu beklenmeyen yanıt döndü (HTTP ${res.statusCode}).');
   }
 
-  /// DÜZELTME (08.07.2026 — cari kartlardaki aynı sorunun karşılığı):
-  /// "Sadece Sorunlu" filtresi sadece o an yüklenmiş sayfayı süzüyordu.
-  /// Bu metod TÜM sayfaları tarar.
+  /// "Sadece Sorunlu" gibi filtreler tüm veri setine bakmalıdır — bu metod
+  /// tüm sayfaları tarar (bkz. Cari Kartlar'daki aynı desen).
   static Future<List<StockCard>> getAllCards({int pageSize = 200, int maxPages = 50}) async {
     final all = <StockCard>[];
     for (var page = 1; page <= maxPages; page++) {

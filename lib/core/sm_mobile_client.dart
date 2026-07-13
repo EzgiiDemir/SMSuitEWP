@@ -1,19 +1,14 @@
 // lib/core/sm_mobile_client.dart
 //
-// SM Mobile API'ye (Genius3/Gigasoft ERP REST API) DOĞRUDAN bağlantı
-// (EwpLocalApi artık yok — daha önce bu proxy'yi o yapıyordu).
+// SM Mobile API'ye (Genius3/Gigasoft ERP REST API) tek bağlantı noktası.
 //
-// GÜNCELLENDİ (07.07.2026 — backend ekibinden gelen doğrudan talimat üzerine):
-// Gerçek akış PAYLAŞILAN bir servis-hesabı token'ı DEĞİL, KULLANICI BAZLI bir
-// JWT'dir: POST /api/Login → { ...kullanıcı bilgisi..., token } (gerçek alan
-// adı canlıda doğrulanacak, bkz. auth_service.dart). Kullanıcı giriş
-// yaptığında bu JWT Session.token'a yazılır ve BUNDAN SONRA tüm istekler onu
-// kullanır — "her kullanıcı aynı 999 hesabıyla ERP'ye girer" deseni (bkz.
-// Tüm Problemler raporu §Güvenlik/Kritik) burada sona eriyor.
+// Kimlik doğrulama kullanıcı bazlı bir JWT ile yapılır: POST /api/Login →
+// { ...kullanıcı bilgisi..., token }. Kullanıcı giriş yaptığında bu JWT
+// Session.token'a yazılır ve sonraki tüm istekler onu kullanır.
 //
-// GET /api/Login/token?code={kod} (eski, paylaşılan servis-hesabı akışı) SADECE
-// kullanıcı henüz giriş yapmamışken (Session.token boşken) bir YEDEK olarak
-// kalıyor — normal akışta hiç tetiklenmemesi beklenir.
+// GET /api/Login/token?code={kod} (paylaşılan servis-hesabı akışı) sadece
+// kullanıcı henüz giriş yapmamışken bir yedek olarak kalır; normal akışta
+// tetiklenmez.
 
 import 'package:dio/dio.dart';
 import 'ewp_settings.dart';
@@ -77,21 +72,16 @@ class SmMobileClient {
       // GIGASOFT.FIRMS.CODE) gelir. EwpSettings.smMobileFirmCode sadece firma
       // henüz seçilmemişse kullanılan bir yedek değerdir.
       h['X-FirmCode'] = Session.selectedFirmCode ?? EwpSettings.smMobileFirmCode;
-      // EKLENDİ (07.07.2026 — RBAC turu): X-UserCode, EWP API'sinin rolü/izinli
-      // kategorileri SUNUCU TARAFINDA çözebilmesi için gerekli — istemcinin
-      // kendi bildirdiği hiçbir role/tip bilgisine güvenilmiyor artık.
-      // Firma seçilmeden önceki çağrılarda (includeFirmCode:false) zaten
-      // kullanıcı henüz bilinmiyor, bu yüzden sadece firma koduyla birlikte eklenir.
+      // X-UserCode, sunucunun rol/izin çözümlemesini kendi tarafında
+      // yapabilmesi için gönderilir — istemcinin bildirdiği role/tip
+      // bilgisine güvenilmez.
       if (Session.userCode != '0') h['X-UserCode'] = Session.userCode;
     }
     return h;
   }
 
-  // DÜZELTME (07.07.2026 — native bildirim turu): get/post/put'ın her biri
-  // aynı "dene → 401 ise token yenile → tekrar dene" bloğunu ayrı ayrı
-  // taşıyordu (bkz. Tüm Problemler raporu §Duplicate Kod, Orta öncelik).
-  // Üçüncü bir metod (put) eklenecekken tekrar kopyalamak yerine, hepsi artık
-  // tek bir ortak _request'i çağırıyor.
+  // get/post/put ortak bir _request'i çağırır — "dene → 401 ise token
+  // yenile → tekrar dene" mantığı tek yerde tanımlı.
   Future<Response<T>> _request<T>(
     String path,
     String method, {
@@ -103,20 +93,12 @@ class SmMobileClient {
   }) async {
     final dio = _buildDio();
 
-    // DÜZELTME (08.07.2026 — kritik): requiresAuth:false ile çağrılan istekler
-    // (şu an sadece /api/Login) HİÇBİR ön-adım beklemeden, hiçbir Authorization
-    // header'ı OLMADAN gönderilir. Önceki sürüm burada HER istek için (giriş
-    // isteğinin KENDİSİ dahil!) önce _getServiceAccountToken() ile AYRI bir
-    // uca (/api/Login/token) istek atıp token alıyordu — bu uç yanıt
-    // vermediğinde/geciktiğinde asıl giriş isteği HİÇ GÖNDERİLMİYORDU. Giriş,
-    // kendi kimlik bilgileriyle (username+password) doğrulanır; önceden bir
-    // token'a ihtiyacı yoktur ve olmamalıdır.
-    // DÜZELTME (08.07.2026 — kritik): Content-Type hiçbir yerde açıkça
-    // belirtilmiyordu. Dio, platforma göre (özellikle web'de) bunu her zaman
-    // doğru çıkaramayabilir — sunucu JSON gövdeyi ayrıştıramazsa (ör.
-    // User.Password alanı boş kalırsa) daha önce gördüğümüz
-    // NullReferenceException'a yol açar. Gövdesi olan isteklerde artık
-    // AÇIKÇA 'application/json' belirtiliyor.
+    // requiresAuth:false ile çağrılan istekler (yalnızca /api/Login) hiçbir
+    // ön-adım beklemeden, Authorization header'ı olmadan gönderilir — giriş
+    // kendi kimlik bilgileriyle doğrulanır, önceden bir token'a ihtiyaç yoktur.
+    //
+    // Content-Type gövdesi olan isteklerde açıkça 'application/json' olarak
+    // belirtilir; aksi halde sunucu JSON gövdeyi ayrıştıramayabilir.
     final contentType = data != null ? Headers.jsonContentType : null;
 
     if (!requiresAuth) {
@@ -173,7 +155,7 @@ class SmMobileClient {
           {dynamic data, Map<String, dynamic>? queryParameters, bool includeFirmCode = true, bool requiresAuth = true, Duration? receiveTimeout}) =>
       _request<T>(path, 'POST', data: data, queryParameters: queryParameters, includeFirmCode: includeFirmCode, requiresAuth: requiresAuth, receiveTimeout: receiveTimeout);
 
-  /// EKLENDİ (07.07.2026) — native bildirim sistemi PUT kullanıyor
+  /// PUT — bildirim okundu işaretleme, ayar güncelleme gibi uçlar için
   /// (/api/Notifications/{id}/read, /api/NotificationSettings/{type} vb.).
   Future<Response<T>> put<T>(String path,
           {dynamic data, Map<String, dynamic>? queryParameters, bool includeFirmCode = true}) =>

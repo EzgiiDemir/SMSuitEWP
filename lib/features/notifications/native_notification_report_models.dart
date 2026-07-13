@@ -1,11 +1,8 @@
 // lib/features/notifications/native_notification_report_models.dart
 //
-// EKLENDİ (10.07.2026 — "tüm metinler Türkçe, ham JSON gösterilmesin"
-// talimatı): /api/NotificationReport/* uçlarının 4 tipi için TİPLİ modeller
-// — daha önce bu satırlar ham Map<String,dynamic> olarak, sunucudan gelen
-// İngilizce alan adlarıyla (code, mevcutStok, sellingPriceCurrencySymbol,
-// ...) doğrudan gösteriliyordu. Alan adları CANLI testte doğrulandı
-// (10.07.2026, gerçek sunucu yanıtları) — hiçbiri uydurulmadı.
+// /api/NotificationReport/* uçlarının 4 tipi için tipli modeller — sunucu
+// alan adları (code, mevcutStok, sellingPriceCurrencySymbol, ...) doğrudan
+// kullanıcıya gösterilmez, toRow() Türkçe etiketler üretir.
 
 class LowStockRow {
   final String code;

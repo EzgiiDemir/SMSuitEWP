@@ -1,22 +1,14 @@
 // lib/features/dashboard/dashboard_screen.dart
 //
-// Ana dashboard ekranı.
+// Ana dashboard ekranı. Gerçek, canlı veri kaynakları: native
+// `/api/Notifications` sistemi (bkz. features/notifications/**) ve
+// Cari/Stok/Raporlar servisleri.
 //
-// GÜNCELLENDİ (09.07.2026 — temizlik, kullanıcı talimatı): Eski EWP alt
-// sistemine (Ek Uyarılar / Kategoriler / Son Uyarılar) bağlı TÜM kod
-// (warnings_screen.dart, ewp_service.dart, warning_model.dart,
-// warning_poller.dart) kaldırıldı — sunucu tarafı hiç deploy edilmedi
-// (/api/ewp/* canlıda 404), hiçbir navigasyondan erişilemiyordu.
-//
-// Gerçek, canlı veri kaynakları: native `/api/Notifications` sistemi
-// (bkz. features/notifications/**), Cari/Stok/Diğer Raporlar.
-//
-// NOT (09.07.2026): Diğer kategoriler (Sayım Farkı, Yavaş Hareket Eden
-// Stok, Ödenmemiş Evraklar) için ayrı bir yerel bildirim mekanizması
-// (NewCategoryPoller) denenmişti, kullanıcı talimatıyla KALDIRILDI —
-// doğru çözüm backend'in NotificationCheckJob'ının (Hangfire, saatlik
-// çalışıyor) bu kategorileri de kapsayacak şekilde genişletilmesi, bkz.
-// backend_handoff/YENI_KATEGORILER_09_07_2026.md §0.4.
+// Sayım Farkı ve Ödenmemiş Evraklar gibi kategoriler için istemci
+// tarafında yerel bir bildirim/poller mekanizması kasıtlı olarak
+// kurulmadı — doğru çözüm backend'deki NotificationCheckJob'ın
+// (Hangfire, saatlik çalışır) bu kategorileri de kapsayacak şekilde
+// genişletilmesidir, bkz. backend_handoff/YENI_KATEGORILER_09_07_2026.md §0.4.
 
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -52,11 +44,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int _nativeUnreadCount = 0;
   List<NativeNotification> _nativeRecent = [];
 
-  // EKLENDİ (08.07.2026 — UI/UX turu): kategori özeti — Ayarlar'da
-  // kullanıcının kendi belirlediği eşiklerle (minStokEsigi, priceIndex,
-  // minProfitMargin) HER kategori için GERÇEK sayıyı gösterir. Eşik
-  // Ayarlar'da değişirse, buradaki sayı da (bir sonraki yenilemede) değişir
-  // — "eşik → hesapla → eşiği aşanları getir → göster" akışının karşılığı.
+  // Kategori özeti — Ayarlar'da kullanıcının belirlediği eşiklerle
+  // (minStokEsigi, priceIndex, minProfitMargin) her kategori için gerçek
+  // sayıyı gösterir. Eşik Ayarlar'da değişirse sayı bir sonraki
+  // yenilemede güncellenir.
   bool _categoryLoading = true;
   final Map<NativeNotificationType, int> _categoryCounts = {};
   static const _summaryTypes = [
@@ -66,10 +57,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     NativeNotificationType.overdueAccounts,
   ];
 
-  // EKLENDİ (08.07.2026 — API taraması): 5 yeni kategori (Sayım Farkı, Açık
-  // Sayım Belgeleri, Çek Takibi, Yavaş Hareket Eden Stok, Ödenmemiş Evraklar)
-  // — "Dashboard'da hangi kategori varsa görünmeli" talimatı gereği, native
-  // kategorilerle AYNI kart tasarımıyla, aynı gride ekleniyor.
+  // Sayım Farkı ve Ödenmemiş Evraklar — ayrı bir API ailesi, ama native
+  // kategorilerle aynı kart tasarımıyla aynı gride ekleniyor.
   final Map<ExtraReportType, int> _extraCategoryCounts = {};
 
   @override
@@ -272,12 +261,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ]),
                     const SizedBox(height: 16),
 
-                    // NOT (09.07.2026 — kullanıcı talimatı): "Diğer Raporlar"
-                    // hızlı erişim butonu kaldırıldı — o kategoriler zaten
-                    // aşağıdaki Kategori Özeti grid'inde tek dokunuşla
-                    // erişilebilir durumda, ayrı bir giriş noktasına gerek yok.
-
-                    // ── Kategori Özeti — Ayarlar'daki eşiklere göre GERÇEK
+                    // ── Kategori Özeti — Ayarlar'daki eşiklere göre gerçek
                     // sayılar, tek dokunuşla ilgili rapora gider ──────────
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -320,17 +304,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               _loadCategorySummary();
                             },
                           ),
-                        // NOT (09.07.2026 — kullanıcı talimatı): "Cari Limit
-                        // Aşıldı" kartı buradan kaldırıldı — Cari Kartlar
-                        // ekranında zaten "Limit Aşan" filtresi/sayısı var,
-                        // burada tekrar göstermeye gerek yok.
                       ],
                     ),
                     const SizedBox(height: 20),
-
-                    // NOT (09.07.2026 — kullanıcı talimatı): "Kategori
-                    // Dağılımı" grafiği kaldırıldı — Kategori Özeti
-                    // grid'indeki kartlar zaten aynı sayıları gösteriyor.
 
                     // ── Sistem Bildirimleri — tek gerçek veri kaynağı ──────
                     _NativeNotificationSection(

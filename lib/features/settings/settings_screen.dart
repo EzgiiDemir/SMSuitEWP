@@ -2,9 +2,9 @@
 //
 // SM Guard Ayarlar ekranı.
 // Kullanıcı burada:
-//   • EWP sunucu adresini (EwpLocalApi URL'si) değiştirir
-//   • Uyarı eşiklerini (marj, indirim, stok vb.) kişiselleştirir
-//   • Rolünü / göreceği uyarı kategorilerini seçer
+//   • SM Mobile API sunucu adresini değiştirir
+//   • Profilini (görünen ad, fotoğraf) günceller
+//   • Native bildirim eşiklerini (Bildirim Ayarları bölümü) yönetir
 
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
@@ -36,15 +36,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // Controllers — SM Mobile API
   final _smUrlCtrl        = TextEditingController();
   final _smServiceCodeCtrl= TextEditingController();
-  // Eşikler
-  final _marginCtrl       = TextEditingController();
-  final _discountCtrl     = TextEditingController();
-  final _cancelsCtrl      = TextEditingController();
-  final _invDiffCtrl      = TextEditingController();
-  final _stockCtrl        = TextEditingController();
-  final _bankCtrl         = TextEditingController();
-  final _tolerCtrl        = TextEditingController();
-  final _scanLookbackCtrl = TextEditingController();
 
   // Profil
   final _displayNameCtrl  = TextEditingController();
@@ -64,14 +55,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _settings              = s;
       _smUrlCtrl.text         = EwpSettings.smMobileApiUrl;
       _smServiceCodeCtrl.text = EwpSettings.smMobileServiceCode;
-      _marginCtrl.text       = s.minMarginPercent.toString();
-      _discountCtrl.text     = s.maxDiscountPercent.toString();
-      _cancelsCtrl.text      = s.maxCancelsPerUserDay.toString();
-      _invDiffCtrl.text      = s.inventoryDiffThreshold.toString();
-      _stockCtrl.text        = s.stockWarningThreshold.toString();
-      _bankCtrl.text         = s.bankAnomalyMultiplier.toString();
-      _tolerCtrl.text        = s.manualPriceTolerancePct.toString();
-      _scanLookbackCtrl.text = s.scanLookbackDays.toString();
       _displayNameCtrl.text  = s.profileDisplayName;
       _profilePhotoPath      = s.profilePhotoPath.isNotEmpty ? s.profilePhotoPath : null;
       _loading               = false;
@@ -84,9 +67,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _settings!.setSmMobileServiceCode(_smServiceCodeCtrl.text);
     try {
       // Aktif firma koduyla (Session — GIGASOFT.FIRMS.CODE) gerçek bir istek
-      // atarak test eder; "X-FirmCode" artık elle girilmiyor, seçili firmadan
+      // atarak test eder; "X-FirmCode" elle girilmez, seçili firmadan
       // otomatik gelir (bkz. sm_mobile_client.dart).
-      final r = await SmMobileClient.instance.get('/api/EmpDashboard', queryParameters: {'minStokEsigi': 0});
+      final r = await SmMobileClient.instance.get('/api/NotificationSettings');
       final ok = r.statusCode == 200;
       setState(() {
         _ewpTestOk  = ok;
@@ -101,45 +84,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// Standart öneri değerler — "Sıfırla" her zaman bunlara döner.
-  /// NOT (06.07.2026): inventoryDiffThreshold ve manualPriceTolerancePct
-  /// canlı veride kalibre edildi — eski değerler (1 / %0.5) SMSUIT_DAU'da tek
-  /// günde 19.500+ uyarı üretip ekranı kullanılamaz hale getirdi.
-  static const Map<String, String> standardThresholds = {
-    'minMarginPercent': '10',
-    'maxDiscountPercent': '20',
-    'maxCancelsPerUserDay': '3',
-    'inventoryDiffThreshold': '3',
-    'stockWarningThreshold': '5',
-    'bankAnomalyMultiplier': '8',
-    'manualPriceTolerancePct': '3',
-    'scanLookbackDays': '365',
-  };
-
   Future<void> _save() async {
     final s = _settings!;
     setState(() => _saving = true);
     try {
-      // 1. Yerel kaydet (SharedPreferences)
       await s.setSmMobileApiUrl(_smUrlCtrl.text);
       await s.setSmMobileServiceCode(_smServiceCodeCtrl.text);
-      await s.setMinMarginPercent(double.tryParse(_marginCtrl.text) ?? 10);
-      await s.setMaxDiscountPercent(double.tryParse(_discountCtrl.text) ?? 20);
-      await s.setMaxCancelsPerUserDay(double.tryParse(_cancelsCtrl.text) ?? 3);
-      await s.setInventoryDiffThreshold(double.tryParse(_invDiffCtrl.text) ?? 1);
-      await s.setStockWarningThreshold(int.tryParse(_stockCtrl.text) ?? 5);
-      await s.setBankAnomalyMultiplier(double.tryParse(_bankCtrl.text) ?? 8);
-      await s.setManualPriceTolerancePct(double.tryParse(_tolerCtrl.text) ?? 0.5);
-      await s.setScanLookbackDays(int.tryParse(_scanLookbackCtrl.text) ?? 365);
-      // NOT: Rol artık BURADA kaydedilmiyor — kullanıcı kendi rolünü
-      // ayarlayamaz (bkz. _loadMyRole, RBAC kararı). "Rol & Yetki" bölümü
-      // artık salt-okunur bir gösterge.
-
-      // GÜNCELLENDİ (07.07.2026 — temizlik): /api/ewp/thresholds gerçek
-      // sunucuda YOK (404) — eşikler artık sadece yerel (SharedPreferences)
-      // kaydediliyor, sunucuya yazma denemesi yapılmıyor. Bu eşikler zaten
-      // EWP_WARNING_LOG'u besleyen tetikleyici sisteminin deploy edilmemiş
-      // bir parçası (bkz. backend_handoff/TALEP_LISTESI.md).
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -169,10 +119,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _saveProfile() async {
     setState(() { _profileSaving = true; _profileStatus = null; });
     try {
-      // Görünen adı yerel olarak kaydet. GÜNCELLENDİ (07.07.2026 — temizlik):
-      // /api/ewp/auth/display-name ve /api/ewp/auth/change-password gerçek
-      // sunucuda YOK (404) — şifre değiştirme bu yüzden şu an sunulmuyor
-      // (çalışmayan bir işlemi "başarılı" gibi göstermek yanıltıcı olurdu).
+      // Görünen ad yerel olarak kaydedilir. Şifre değiştirme sunulmuyor —
+      // bunu kalıcı yapan bir sunucu ucu yok, çalışmayan bir işlemi
+      // "başarılı" gibi göstermek yanıltıcı olurdu.
       // Gerçek şifre değişikliği için SM Mobile API'nin kendi mekanizması
       // kullanılmalı (bkz. backend_handoff/TALEP_LISTESI.md).
       await _settings!.setProfileDisplayName(_displayNameCtrl.text);
@@ -219,8 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (_) => AlertDialog(
         title: const Text('Ayarları Sıfırla'),
         content: const Text(
-            'Tüm ayarlar (eşikler, rol, profil) varsayılan değerlere döndürülecek. '
-            'Sunucudaki eşikler de sıfırlanacak ve yeniden tarama yapılacak.'),
+            'SM Mobile API adresi ve profil bilgileri varsayılan değerlere döndürülecek.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('İptal')),
           FilledButton(
@@ -234,17 +182,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirm != true) return;
 
     await _settings!.reset();
-
-    // Standart eşik değerlerini kontrollere geri yaz (sadece yerel — bkz. _save).
-    _marginCtrl.text   = standardThresholds['minMarginPercent']!;
-    _discountCtrl.text = standardThresholds['maxDiscountPercent']!;
-    _cancelsCtrl.text  = standardThresholds['maxCancelsPerUserDay']!;
-    _invDiffCtrl.text  = standardThresholds['inventoryDiffThreshold']!;
-    _stockCtrl.text    = standardThresholds['stockWarningThreshold']!;
-    _bankCtrl.text     = standardThresholds['bankAnomalyMultiplier']!;
-    _tolerCtrl.text    = standardThresholds['manualPriceTolerancePct']!;
-    _scanLookbackCtrl.text = standardThresholds['scanLookbackDays']!;
-
     EwpSettings.invalidate();
     await _loadSettings();
 
@@ -259,10 +196,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    for (final c in [_smUrlCtrl,_smServiceCodeCtrl,
-                     _marginCtrl,_discountCtrl,_cancelsCtrl,_invDiffCtrl,_stockCtrl,
-                     _bankCtrl,_tolerCtrl,_scanLookbackCtrl,
-                     _displayNameCtrl]) c.dispose();
+    for (final c in [_smUrlCtrl, _smServiceCodeCtrl, _displayNameCtrl]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -337,12 +273,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 10),
               const Divider(),
               const SizedBox(height: 6),
-              // Şifre değiştirme UI'ı kaldırıldı (07.07.2026 — temizlik):
-              // sunucuda bunu yapacak gerçek bir uç yok (/api/ewp/auth/
-              // change-password hiç deploy edilmedi, 404) — çalışmayan bir
-              // formu göstermek yanıltıcı olurdu. Şifre değişikliği için
-              // SM Mobile API'nin kendi (ERP'nin var olan) mekanizması
-              // kullanılmalı.
+              // Sunucu tarafında şifre değiştirmeyi kalıcı yapan bir uç yok —
+              // çalışmayan bir form göstermek yerine bu açıkça belirtilir.
               Row(children: [
                 Icon(Icons.info_outline, size: 14, color: cs.onSurfaceVariant),
                 const SizedBox(width: 6),
@@ -470,20 +402,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
             const SizedBox(height: 16),
 
-            // GÜNCELLENDİ (08.07.2026 — temizlik, kullanıcı talimatı): "Ek
-            // Uyarı Eşikleri (Diğer Kategoriler)" bölümü KALDIRILDI — bu
-            // eşikleri sunucuya taşıyacak hiçbir API yok (/api/ewp/thresholds
-            // canlıda 404), bu yüzden sadece yerelde saklanıp hiçbir yere
-            // etkisi olmayan bir form sunmak yanıltıcıydı. Kontroller
-            // (_marginCtrl vb.) ve EwpSettings'teki karşılıkları SİLİNMEDİ —
-            // dormant durumda duruyor, backend deploy edince geri eklenir.
-
-            // ── Kullanıcı Tipi (SALT-OKUNUR) ──────────────────────────────────
-            // GÜNCELLENDİ (08.07.2026): /api/Login'in gerçek yanıtı doğrulandı —
-            // isimli bir "rol" alanı YOK, sadece ham bir "userTypeId" (sayı) var.
-            // Hangi değerin hangi yetkiye karşılık geldiği bilinmediği için
-            // (backend onaylamadı) bir rol adı (system_admin/admin/secretary)
-            // UYDURULMUYOR — sunucudan gelen ham değer olduğu gibi gösteriliyor.
+            // ── Kullanıcı Tipi (salt okunur) ──────────────────────────────────
+            // /api/Login yanıtında isimli bir "rol" alanı yok, sadece ham bir
+            // "userTypeId" (sayı) var. Hangi değerin hangi yetkiye karşılık
+            // geldiği backend tarafından doğrulanmadığı için bir rol adı
+            // (system_admin/admin/secretary) uydurulmaz — sunucudan gelen ham
+            // değer olduğu gibi gösterilir.
             _section(cs, 'Kullanıcı Bilgisi', Icons.badge_outlined, [
               _note(cs, 'Kullanıcı tipi sunucudan gelir, burada değiştirilemez.'),
               const SizedBox(height: 12),
@@ -517,10 +441,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.red)),
             ),
             const SizedBox(height: 10),
-            // EKLENDİ (08.07.2026 — temizlik): çıkış eskiden sadece Dashboard'da
-            // vardı (bkz. Tüm Problemler raporu §UX, Düşük) — kullanıcı
-            // beklentisiyle uyumlu olsun diye Ayarlar'a da eklendi, Dashboard'daki
-            // hızlı erişim kaldırılmadı.
             OutlinedButton.icon(
               onPressed: _logout,
               icon: const Icon(Icons.logout),

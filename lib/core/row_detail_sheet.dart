@@ -1,12 +1,9 @@
 // lib/core/row_detail_sheet.dart
 //
-// EKLENDİ (09.07.2026 — "detay kartına AI yorumu + görüldü butonu"
-// talimatı): Rapor listesindeki bir satıra dokununca açılan, TÜM alanları
-// gösteren + o satıra özel otomatik yorumu (InsightEngine) içeren ortak
-// detay paneli. "Görüldü" işareti sadece bu cihazda tutulur (bkz.
-// seen_store.dart üst yorumu — backend'de bu ad-hoc satırlar için bir
-// onay/acknowledge ucu yok, bu yüzden sahte bir sunucu senkronu
-// UYDURULMADI).
+// Rapor listesindeki bir satıra dokununca açılan, tüm alanları ve o satıra
+// özel otomatik yorumu (InsightEngine) gösteren ortak detay paneli.
+// "Görüldü" işareti sadece bu cihazda tutulur — backend'de bu satırlar
+// için bir onay/acknowledge ucu yok (bkz. seen_store.dart).
 
 import 'package:flutter/material.dart';
 import 'insight_engine.dart';

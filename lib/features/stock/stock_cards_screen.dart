@@ -15,15 +15,10 @@ import '../../core/session.dart';
 import 'stock_card_model.dart';
 import 'stock_service.dart';
 
-/// EKLENDİ (09.07.2026 — "gelişmiş filtreleme" talimatı): tek bir "Sadece
-/// Sorunlu" anahtarı yerine, StockCard'ta zaten hesaplanan GERÇEK
-/// durumlardan türetilen, ayırt edilebilir durumlar. Hiçbiri uydurma
-/// değil — hepsi mevcut quantity/minAmount/maxAmount/expDate alanlarından.
-// GÜNCELLENDİ (10.07.2026 — kullanıcı talimatı): "SKT Geçmiş" ve "SKT
-// Yaklaşan" ayrı sekmeler olarak kaldırıldı. SKT durumu hâlâ "Sadece
-// Sorunlu" birleşik filtresine dahildir (bkz. matches) ve ürün
-// detayında/kartında gösterilmeye devam eder — sadece üstteki sekme
-// listesinden ayrı bir seçenek olarak çıkarıldı.
+/// StockCard'ta zaten hesaplanan durumlardan türetilen, ayırt edilebilir
+/// filtreler. SKT durumu ayrı bir sekme değildir, "Sadece Sorunlu"
+/// birleşik filtresine dahildir (bkz. matches) ve ürün detayında/kartında
+/// gösterilmeye devam eder.
 enum StockStatusFilter { all, anyProblem, negative, belowMin, aboveMax }
 
 extension on StockStatusFilter {
@@ -81,16 +76,15 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
   StockStatusFilter _statusFilter = StockStatusFilter.all;
   StockSort _sort = StockSort.nameAsc;
 
-  // DÜZELTME (08.07.2026): durum filtreleri önceden sadece o an yüklenmiş
-  // sayfayı süzüyordu (bkz. Cari Kartlar'daki aynı düzeltme).
+  // Durum filtreleri tüm ürün listesini taramalıdır, sadece o an yüklenmiş
+  // sayfayı değil (bkz. Cari Kartlar'daki aynı desen).
   List<StockCard>? _allCardsScanned;
   bool _scanLoading = false;
 
   @override
   void initState() {
     super.initState();
-    // EKLENDİ (10.07.2026 — "genel finansal hesaplama modülü" talimatı):
-    // döviz kuru verisi ekran açılır açılmaz yüklenir — StockCard'ın
+    // Döviz kuru verisi ekran açılır açılmaz yüklenir — StockCard'ın
     // costInTl/sellingPrice1InTl getter'ları bu önbelleği kullanır.
     CurrencyService.instance.ensureLoaded().then((_) { if (mounted) setState(() {}); });
     _load();
@@ -153,9 +147,8 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
     }
   }
 
-  // DÜZELTME (09.07.2026 — "Sadece Sorunlu (?)" şikayeti): sayı önceden
-  // SADECE kullanıcı filtreyi AÇTIĞINDA hesaplanıyordu. Artık tarama ekran
-  // açılır açılmaz ARKA PLANDA (filtre "Tümü"yken bile) başlar.
+  // Tarama, filtre seçilmeden önce ekran açılır açılmaz arka planda
+  // başlar — kullanıcı bir duruma baktığında gerçek sayı zaten hazırdır.
   Future<void> _scanAll() async {
     if (_allCardsScanned != null || _scanLoading) return;
     setState(() => _scanLoading = true);
@@ -282,9 +275,6 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
                 style: const TextStyle(fontSize: 13),
               ),
               const SizedBox(height: 8),
-              // EKLENDİ (09.07.2026 — "gelişmiş filtreleme" talimatı):
-              // tek "Sadece Sorunlu" yerine ayırt edilebilir durumlardan
-              // biri seçilebilir + ayrı bir sıralama seçeneği.
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
@@ -511,10 +501,8 @@ class _StockTile extends StatelessWidget {
   }
 }
 
-/// EKLENDİ (08.07.2026): ürüne dokununca detay + "sorun ne" açıklaması.
-/// Ayrı bir detay API'si canlıda doğrulanmadığı için (StkDetail yanıt
-/// şeması belgesiz), listede zaten bilinen alanlar kullanılır — hiçbir
-/// alan uydurulmaz.
+/// Ürüne dokununca detay + "sorun ne" açıklaması gösterir. Ayrı bir detay
+/// API'si yok, listede zaten bilinen alanlar kullanılır.
 class _StockDetailSheet extends StatelessWidget {
   final StockCard card;
   const _StockDetailSheet({required this.card});

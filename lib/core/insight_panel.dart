@@ -1,19 +1,16 @@
 // lib/core/insight_panel.dart
 //
 // InsightEngine'in ürettiği yorumları gösteren ortak, katlanabilir panel —
-// Stok Kartları, Cari Kartlar, Raporlar ve Diğer Raporlar ekranlarında aynı
-// görünümle kullanılır ("AIAnalysisPanel" — dış LLM DEĞİL, yerel kural
-// motoru; bu panelin başlığı ve alt notu bunu açıkça belirtir).
+// Stok Kartları, Cari Kartlar ve Raporlar ekranlarında aynı görünümle
+// kullanılır.
 
 import 'package:flutter/material.dart';
 import 'insight_engine.dart';
 
 class InsightPanel extends StatefulWidget {
   final List<Insight> insights;
-  // EKLENDİ (10.07.2026 — "sekmelerdeki sayaçlar kaldırıldığı için analizde
-  // toplam kaç kayıt üzerinden analiz yapıldığı belirtilebilir" talimatı):
-  // opsiyonel — verilirse panel başlığının altında "N kayıt üzerinden
-  // analiz edildi" şeklinde gösterilir.
+  // Verilirse panel başlığının altında "N kayıt üzerinden analiz edildi"
+  // şeklinde gösterilir.
   final int? totalCount;
   const InsightPanel({super.key, required this.insights, this.totalCount});
 
@@ -130,11 +127,8 @@ class _InsightCard extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 6),
-        // EKLENDİ (10.07.2026 — "Giriş-Gelişme-Sonuç-Çözüm formatı TÜM
-        // kategorilere" talimatı): bu 4 aşama artık her kategoride AÇIKÇA
-        // etiketlenir — sadece Sayım Farkı'na özel değil, InsightEngine'in
-        // ürettiği her Insight (stok, cari, ödenmemiş evrak, native bildirim
-        // raporları) aynı görsel yapıyla sunulur.
+        // Her kategori "Giriş-Gelişme-Sonuç-Çözüm" formatında, açıkça
+        // etiketlenmiş 4 aşama halinde sunulur.
         _stage(cs, 'GİRİŞ', [Text(ins.summary, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant))]),
         if (ins.cause != null || ins.risk != null)
           _stage(cs, 'GELİŞME', [

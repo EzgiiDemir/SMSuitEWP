@@ -1,70 +1,35 @@
 // lib/core/currency_service.dart
 //
-// EKLENDİ (10.07.2026 — "genel finansal hesaplama modülü" talimatı): tüm
-// kategorilerde (Stok Kartları, Cari Kartlar, Ödenmemiş Evraklar, ...) döviz
-// kuru dönüşümü ve KDV dahil fiyat hesaplaması için TEK, ORTAK kaynak.
+// Stok, Cari ve Ödenmemiş Evraklar dahil tüm kategorilerde döviz kuru
+// dönüşümü ve KDV dahil fiyat hesaplaması için tek, ortak kaynak.
 //
-// GET /api/Currencies — canlıda doğrulandı (10.07.2026): sabit, az sayıda
-// para birimi tanımı (DOLAR=1, EURO=2, İNGİLİZ STERLİNİ=3, TÜRK LİRASI=5).
-// GET /api/Exchanges  — canlıda doğrulandı (10.07.2026): gerçek kur listesi,
-// {baseCurrency, targetCurrency, buyingPrice, sellingRice(typo — sunucuda
-// böyle), updateDate}. ERP kuralı: baseCurrency=TL(5) satırları "1 birim
-// targetCurrency kaç TL eder" anlamına gelir (canlı veriyle doğrulandı: TL→
-// DOLAR satırı buyingPrice=45.00 — /api/NotificationReport/belowcost'ın
-// kendi hesapladığı convertedPrice alanıyla BİREBİR eşleşiyor, ör. 7 USD ×
-// 45 = 315 TL, sunucunun kendi convertedPrice değeriyle aynı — bu istemci
-// tarafında UYDURULMADI, sunucunun kendi hesabıyla çapraz doğrulandı).
+// GET /api/Currencies — sabit para birimi tanımları (DOLAR=1, EURO=2,
+// İNGİLİZ STERLİNİ=3, TÜRK LİRASI=5).
+// GET /api/Exchanges — kur listesi: {baseCurrency, targetCurrency,
+// buyingPrice, sellingRice (sunucudaki yazım hatası — swagger'da da aynı),
+// updateDate}. baseCurrency=TL(5) olan satırlar "1 birim targetCurrency
+// kaç TL eder" anlamına gelir.
 //
-// DÜRÜSTLÜK NOTU: canlı test ortamında kur satırlarının updateDate'i eski
-// (2025-03-07) — yani bu test firmasında kur GÜNLÜK olarak elle
-// güncellenmiyor. Yine de bu, sunucunun GERÇEKTEN kullandığı kurdur (yukarıki
-// çapraz doğrulama bunu kanıtlıyor) — arayüzde "bugünün kuru" diye
-// SUNULMUYOR, gerçek updateDate tarihiyle birlikte gösteriliyor.
-//
-// KÖK NEDEN ARAŞTIRMASI (10.07.2026 — "07.03.2025 tarihli kur neden
-// kullanılıyor" talimatı üzerine doğrudan veritabanı incelemesiyle bulundu):
-//   • SMMOBILE firma DB'sinde (192.168.128.214, GIGABYTE2015_v150_DB) TÜM
-//     kur dönüşümünü yapan tek fonksiyon: dbo.fn_CalculateCurrency — bu
-//     fonksiyonun SQL kaynağı incelendi (OBJECT_DEFINITION ile).
-//   • Bu fonksiyon [GIGASOFT].[dbo].CURRENCY_EXCHANGE tablosunu okuyor —
-//     ANCAK bu, merkezi/paylaşılan 192.168.128.208 sunucusundaki GIGASOFT
-//     DEĞİL: 214 sunucusunun ÜZERİNDE, aynı isimde AYRI, YEREL bir veritabanı
-//     (sys.databases'te database_id=26, is_linked=0 — linked server değil,
-//     gerçek yerel DB). Bu yerel GIGASOFT.dbo.CURRENCY_EXCHANGE tablosunda
-//     TAM OLARAK 3 satır var, hepsi UPDATE_DATE=2025-03-07, UPDATER='100'
-//     (muhtemelen bir kullanıcı kodu — otomatik bir servis değil).
-//   • Her iki veritabanında da (208 GIGASOFT + 214 firma DB) kur/döviz
-//     güncellemesiyle ilgili TEK BİR stored procedure/job/trigger YOK
-//     (INFORMATION_SCHEMA.ROUTINES'te 'Currency/Exchange/Kur/Doviz/TCMB'
-//     için tarama yapıldı, sıfır sonuç). Hangfire'da da (bkz. 09.07.2026
-//     bulgusu) SADECE 'notification-check' job'ı var, kur güncelleme job'ı
-//     YOK.
-//   • SONUÇ: Bu kur, 2025-03-07'de BİR KEZ elle girilmiş, o günden beri
-//     hiçbir otomatik/manuel süreç güncellemiyor. "Güncel kur mekanizması"
-//     backend'de TAMAMEN EKSİK — bu istemci tarafında düzeltilebilecek bir
-//     hata değil, backend'de bir Hangfire job (mevcut notification-check
-//     job'ıyla AYNI desende) eksik.
-//
-// KALICI ÇÖZÜM (bu oturumda uygulanan): backend'e (Hangfire job ekleme)
-// erişimim yok — bu yüzden UYGULAMA KATMANINDA, mevcut mimariye (ERP kuru
-// birincil kaynak) dokunmadan bir GÜNLÜK OTOMATİK yedek kaynak eklendi:
-// ERP kuru (yukarıdaki CURRENCY_EXCHANGE) 2 günden eski ise, ücretsiz/
-// anahtar gerektirmeyen bir dış kaynaktan (Frankfurter.app — Avrupa Merkez
-// Bankası verisi, TRY dahil, HTTPS, güvenilir) güncel kur günde bir kez
-// çekilip cihazda önbelleğe alınır (bkz. _fetchExternalFallback). Hangi
-// kaynağın kullanıldığı UI'da AÇIKÇA belirtilir (rateSourceLabel) —
-// "ERP kuru" ile "harici kaynak" asla birbirine karıştırılmaz.
-// Bu, backend'deki eksik mekanizmanın YERİNİ TUTMAZ — gerçek kalıcı çözüm
-// backend'e bir günlük kur güncelleme job'ı eklemektir (bkz.
-// backend_handoff/YENI_KATEGORILER_09_07_2026.md).
+// Backend'deki dbo.fn_CalculateCurrency fonksiyonu (SMMOBILE firma
+// veritabanı) kur verisini 214 sunucusu üzerinde GIGASOFT adında yerel,
+// merkezi 208 sunucusundaki GIGASOFT'tan BAĞIMSIZ bir veritabanından okur;
+// bu tabloda kur günlük olarak otomatik güncellenmiyor, elle girilmiş
+// birkaç satırdan ibaret. Backend tarafında bunu güncelleyen bir
+// job/prosedür yok. Bu istemci tarafından düzeltilebilecek bir durum
+// değil — bu yüzden ERP kuru 2 günden eskiyse, anahtarsız/ücretsiz bir
+// dış kaynaktan (Frankfurter.app — Avrupa Merkez Bankası verisi, TRY
+// dahil) güncel kur günde bir kez çekilip cihazda önbelleğe alınır (bkz.
+// _loadExternalFallback). Hangi kaynağın kullanıldığı UI'da her zaman
+// açıkça belirtilir (rateSourceLabel) — "ERP kuru" ile "harici kaynak"
+// birbirine karıştırılmaz. Kalıcı çözüm backend'e bir günlük kur
+// güncelleme job'ı eklemektir.
 
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'sm_mobile_client.dart';
 
-// EKLENDİ (10.07.2026 — "yerel para formatında göster" talimatı): 302444.87
-// yerine 302.444,87 şeklinde Türkçe binlik/ondalık ayraçlarıyla gösterim.
+// Türkçe binlik/ondalık ayraçlarıyla gösterim: 302444.87 → "302.444,87".
 final NumberFormat _trMoney = NumberFormat('#,##0.00', 'tr_TR');
 
 /// Tutarı Türkçe sayı formatında (binlik nokta, ondalık virgül) döndürür,
@@ -119,9 +84,8 @@ class ExchangeRate {
 /// (code=5, explanation="TÜRK LİRASI", symbol="TL").
 const int kTlCurrencyCode = 5;
 
-// ERP para birimi kodu → ISO 4217 sembolü — SADECE Frankfurter.app dış
-// kaynağına sorarken kullanılır (ERP'nin kendi /api/Currencies listesiyle
-// canlıda doğrulandı: 1=DOLAR/USD, 2=EURO/EUR, 3=İNGİLİZ STERLİNİ/GBP).
+// ERP para birimi kodu → ISO 4217 sembolü — sadece Frankfurter.app dış
+// kaynağına sorarken kullanılır (1=DOLAR/USD, 2=EURO/EUR, 3=İNGİLİZ STERLİNİ/GBP).
 const Map<int, String> _erpCodeToIso = {1: 'USD', 2: 'EUR', 3: 'GBP'};
 const _externalCacheKey = 'currency_external_fallback_v1';
 const _erpStaleAfter = Duration(days: 2);
@@ -135,9 +99,8 @@ class CurrencyService {
   DateTime? _loadedAt;
   bool _loading = false;
 
-  // EKLENDİ (10.07.2026 — "günlük dış kur kaynağı" talimatı): ERP kuru
-  // 2 günden eskiyse devreye giren, günde bir kez cihazda önbelleklenen
-  // yedek kaynak (bkz. dosya üstü KALICI ÇÖZÜM notu).
+  // ERP kuru 2 günden eskiyse devreye giren, günde bir kez cihazda
+  // önbelleklenen yedek kaynak (bkz. dosya üstü not).
   Map<int, double>? _externalTlPerUnit; // ERP kodu → 1 birimin TL karşılığı
   DateTime? _externalFetchedAt;
 
@@ -146,7 +109,7 @@ class CurrencyService {
   bool get isUsingExternalRate => _externalTlPerUnit != null && (rateDate == null || DateTime.now().difference(rateDate!) >= _erpStaleAfter);
 
   /// En son kur güncelleme tarihi (ERP kaynağı) — arayüzde "kur tarihi: ..."
-  /// olarak gösterilmeli, ASLA "bugünün kuru" denmemeli (bkz. üst dürüstlük notu).
+  /// olarak gösterilmeli, "bugünün kuru" olarak sunulmamalı.
   DateTime? get rateDate {
     if (_rates.isEmpty) return null;
     return _rates.map((r) => r.updateDate).whereType<DateTime>().fold<DateTime?>(
@@ -193,8 +156,7 @@ class CurrencyService {
     } finally {
       _loading = false;
     }
-    // ERP kuru eskiyse (ki canlı ortamda GERÇEKTEN öyle — bkz. dosya üstü
-    // kök neden notu) günlük dış kaynağı devreye al.
+    // ERP kuru eskiyse günlük dış kaynağı devreye al (bkz. dosya üstü not).
     if (rateDate == null || DateTime.now().difference(rateDate!) >= _erpStaleAfter) {
       await _loadExternalFallback();
     }
@@ -268,9 +230,8 @@ class CurrencyService {
   }
 
   /// [amount] tutarını [fromCode] para biriminden TL karşılığına çevirir.
-  /// ERP kuru güncelse (2 günden yeni) ERP kuru, değilse (bkz. dosya üstü
-  /// kök neden notu — canlı ortamda GERÇEKTEN öyle) günlük dış kaynak
-  /// kullanılır. Hiçbir kur bulunamazsa null döner — UYDURULMAZ.
+  /// ERP kuru güncelse (2 günden yeni) ERP kuru, değilse günlük dış kaynak
+  /// kullanılır. Hiçbir kur bulunamazsa null döner.
   double? convertToTl(double amount, int fromCode) {
     if (fromCode == kTlCurrencyCode) return amount;
     if (isUsingExternalRate) {

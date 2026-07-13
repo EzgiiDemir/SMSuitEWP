@@ -1,14 +1,10 @@
 // lib/features/stock/stock_card_model.dart
 //
-// /api/StkCards'tan gelen gerçek StkCard şemasının (swagger.json,
-// 2026-06-29 doğrulaması) ihtiyaç duyulan alt kümesi.
-//
-// GÜNCELLENDİ (10.07.2026 — "finansal ve maliyet hesaplamaları" talimatı):
-// para birimi ve KDV alanları eklendi (canlı /api/StkCards örneğiyle
-// doğrulandı, 10.07.2026): currencyCode (maliyetin para birimi),
+// /api/StkCards'tan gelen StkCard şemasının ihtiyaç duyulan alt kümesi.
+// Para birimi ve KDV alanları: currencyCode (maliyetin para birimi),
 // sellingPrice1CurrencyCode, sellingPrice1VatIncluded (0=KDV hariç fiyat,
-// 1=KDV zaten dahil — sunucu alan adı ve anlamı buna göre). Kur dönüşümü
-// CurrencyService üzerinden yapılır (bkz. lib/core/currency_service.dart).
+// 1=KDV zaten dahil). Kur dönüşümü CurrencyService üzerinden yapılır (bkz.
+// lib/core/currency_service.dart).
 
 import '../../core/currency_service.dart';
 
@@ -24,14 +20,11 @@ class StockCard {
   final double maxAmount;
   final double vatPercent;
   final bool active;
-  // EKLENDİ (08.07.2026 — "SKT yaklaşan/geçmiş" kategorisi): 'expDate'
-  // alanı StkCard şemasında zaten belgeliydi (swagger), sadece hiç
-  // kullanılmıyordu. Ana /api/StkCards listesi bu alanı ZATEN içeriyor —
-  // ayrı bir uç noktaya gerek yok.
+  // Ana /api/StkCards listesi bu alanı zaten içerir — ayrı bir uç
+  // noktaya gerek yok.
   final DateTime? expDate;
-  // EKLENDİ (10.07.2026): maliyet ve satış fiyatı 1 FARKLI para
-  // birimlerinde olabilir (canlı veride doğrulandı) — kur dönüşümü ve KDV
-  // hesaplaması için gerekli.
+  // Maliyet ve satış fiyatı 1 farklı para birimlerinde olabilir — kur
+  // dönüşümü ve KDV hesaplaması için gerekli.
   final int currencyCode;
   final int sellingPrice1CurrencyCode;
   final bool sellingPrice1VatIncluded;
@@ -86,15 +79,11 @@ class StockCard {
   // native_notification_service.dart üst yorumu). İkisi kasıtlı olarak
   // farklı, birbirini tamamlayan iki ayrı metriktir.
   bool get isBelowMin => !isNegative && minAmount > 0 && quantity < minAmount;
-  // EKLENDİ (08.07.2026): 'maxAmount' alanı zaten API'den geliyordu ama
-  // hiç kullanılmıyordu — "maximum stok uyarısı" kategorisi için gereken
-  // tam olarak buydu (daha önce "sistemde hiç yok" denmişti, bu YANLIŞTI:
-  // alan zaten vardı, sadece bir kontrol/UI eksikti).
   bool get isAboveMax => maxAmount > 0 && quantity > maxAmount;
 
-  /// KDV Dahil Satış Fiyatı (kullanıcı talimatı, 10.07.2026): sunucudan
-  /// gelen sellingPrice1VatIncluded=1 ise fiyata KDV zaten dahildir; 0 ise
-  /// KDV HARİÇ fiyattır ve nihai (KDV dahil) tutar burada hesaplanır.
+  /// KDV Dahil Satış Fiyatı: sellingPrice1VatIncluded=1 ise fiyata KDV
+  /// zaten dahildir; 0 ise KDV hariç fiyattır ve nihai (KDV dahil) tutar
+  /// burada hesaplanır.
   double get vatInclusivePrice1 =>
       sellingPrice1VatIncluded ? sellingPrice1 : sellingPrice1 * (1 + vatPercent / 100);
 
@@ -131,8 +120,7 @@ class StockCard {
       expDate!.difference(DateTime.now()).inDays <= 30;
 
   /// PDF export için (PdfExportService.exportReportRows) düz satır — sadece
-  /// en önemli/kritik alanlar gösterilir, ham JSON/İngilizce alan adı YOK
-  /// (kullanıcı talimatı, 10.07.2026).
+  /// en önemli alanlar gösterilir, ham JSON/İngilizce alan adı yok.
   Map<String, dynamic> toRow() {
     final symbol = CurrencyService.instance.symbolFor(sellingPrice1CurrencyCode);
     final tl = sellingPrice1InTl;

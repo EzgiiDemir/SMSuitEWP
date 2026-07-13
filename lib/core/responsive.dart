@@ -1,11 +1,9 @@
 // lib/core/responsive.dart
 //
-// EKLENDİ (08.07.2026 — kullanıcı talimatı): uygulama mobilde tam ekran
-// genişliğinde tasarlandı — web/masaüstünde geniş pencerede içerik uçtan
-// uca gerilip okunması zorlaşıyordu (satırlar çok uzuyor, formlar aşırı
-// geniş görünüyordu). Bu dosya, TÜM ekranlarda aynı kuralı uygulayan tek
-// bir merkez: içerik geniş ekranlarda ortalanır ve makul bir genişlikte
-// (okunabilir sütun) kalır — mobilde hiçbir fark yaratmaz (ekran zaten dar).
+// Uygulama mobilde tam ekran genişliğinde tasarlandı; web/masaüstünde geniş
+// pencerede içeriğin uçtan uca gerilmesini önlemek için tek bir merkezi
+// kural: içerik geniş ekranlarda ortalanır ve okunabilir bir genişlikte
+// kalır, mobilde etkisi yoktur.
 
 import 'package:flutter/material.dart';
 

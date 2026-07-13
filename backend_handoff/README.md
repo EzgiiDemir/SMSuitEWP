@@ -22,8 +22,7 @@ backend_handoff/
 │                        onay bekliyor (TALEP_LISTESI.md).
 ├── sql_referans/      ← 03_* zaten kurulu (referans). 04_*, 05_* YENİ TASLAK,
 │                        hiçbir DB'de (SMSUIT_TEST1 dışında) çalıştırılmadı.
-├── swagger.json       ← Mevcut API dökümü (referans)
-└── eski/              ← Kullanılmıyor, dikkate alınmasın
+└── swagger.json       ← Mevcut API dökümü (referans)
 ```
 
 ## Mimari

@@ -113,12 +113,9 @@ class NativeNotificationService {
           .map(BelowCostRow.fromJson)
           .toList();
 
-  // DÜZELTME (08.07.2026 — canlıda doğrulandı): 'minProfitMargin' query
-  // parametresi swagger'da zorunlu İŞARETLİ DEĞİL ama gönderilmediğinde
-  // sunucu HTTP 400 döndürüyor — tıpkı /api/Login'deki 'password' gibi,
-  // C# tarafında muhtemelen non-nullable bir parametre. Bu yüzden artık
-  // HER ZAMAN gönderiliyor (varsayılan: %20 — Ayarlar'daki standart öneri
-  // değeriyle aynı, bkz. native_notification_settings_section.dart).
+  // 'minProfitMargin' query parametresi swagger'da zorunlu işaretli değil
+  // ama gönderilmediğinde sunucu HTTP 400 döndürür — bu yüzden her zaman
+  // gönderilir (varsayılan: %20, Ayarlar'daki standart öneri değeriyle aynı).
   static Future<List<BelowProfitMarginRow>> getBelowProfitMarginReport({
     int priceIndex = 1,
     double? minProfitMargin,

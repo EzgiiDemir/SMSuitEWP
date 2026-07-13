@@ -1,8 +1,6 @@
 // lib/features/notifications/native_notification_model.dart
 //
-// YENİ (07.07.2026 — "native bildirim sistemi" turu). Bu, EWP alt sisteminden
-// (lib/features/warnings/**) TAMAMEN AYRI, backend ekibinin kendi kurduğu ve
-// canlıda GERÇEKTEN VERİ ÜRETTİĞİ doğrulanmış bir sistemdir:
+// Backend'in kendi kurduğu, gerçek veri üreten native bildirim sistemi:
 //   GET  /api/Notifications?page=&pageSize=&unreadOnly=
 //   GET  /api/Notifications/unread-count
 //   PUT  /api/Notifications/{id}/read
@@ -10,19 +8,14 @@
 //   GET  /api/NotificationSettings
 //   GET/PUT/DELETE /api/NotificationSettings/{notificationType}
 //
-// Kullanıcı kararı (07.07.2026): bu sistem BİRİNCİL kaynak; EWP sistemi
-// (lib/features/warnings/**) sadece bunun kapsamadığı 7 kategori için
-// tamamlayıcı olarak kalır. İkisi paralel çalışır, kategoriler çakışmaz.
-//
-// notificationType eşlemesi (canlı veriyle doğrulandı, 07.07.2026):
+// notificationType eşlemesi:
 //   1 = Düşük Stok Uyarısı        (Ayarlar: minStokEsigi)
 //   2 = Maliyet Altı Satış Uyarısı (Ayarlar: priceIndex)
 //   3 = Düşük Kâr Marjı Uyarısı    (Ayarlar: priceIndex + minProfitMargin)
 //   4 = Vadesi Geçmiş Cari Uyarısı (Ayarlar: currentCode — null=tümü)
 //
-// DÜRÜSTLÜK NOTU: swagger.json bu uçlar için yanıt şeması BELGELEMİYOR
-// ("200: OK" boş) — aşağıdaki alanlar canlı sunucudan gerçek örnek veri
-// çekilerek (07.07.2026) doğrulandı, tahmin edilmedi.
+// swagger.json bu uçlar için yanıt şemasını belgelemiyor ("200: OK" boş) —
+// aşağıdaki alanlar gerçek sunucu yanıtlarından doğrulandı.
 
 enum NativeNotificationType { lowStock, belowCost, belowProfitMargin, overdueAccounts, unknown }
 

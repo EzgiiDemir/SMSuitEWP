@@ -1,12 +1,8 @@
 // lib/core/export_toolbar.dart
 //
-// EKLENDİ (08.07.2026 — "Ortak Bileşen Yapısı" talimatı): PDF dışa aktarma
-// butonu 6 ayrı ekranda (Cari Kartlar, Cari Detay, Stok Kartları, Raporlar,
-// Bildirimler, Diğer Raporlar) neredeyse birebir aynı şekilde tekrar
-// ediyordu. Artık TEK bir bileşen — tüm ekranlarda aynı görünüm/davranış
-// garanti edilir, yeni bir ekran eklerken kopyala-yapıştır gerekmez.
-// GÜNCELLENDİ (08.07.2026 — "Excel export" talimatı): PDF'e ek olarak
-// Excel (CSV) dışa aktarma seçeneği eklendi — tek bir menü butonu altında.
+// PDF ve Excel (CSV) dışa aktarma butonlarını tek bir ortak bileşende
+// toplar — Cari Kartlar, Cari Detay, Stok Kartları, Raporlar ve Bildirimler
+// ekranlarının hepsi aynı bileşeni kullanır.
 
 import 'package:flutter/material.dart';
 

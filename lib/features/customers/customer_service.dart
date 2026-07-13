@@ -36,10 +36,7 @@ class CustomerService {
     throw Exception('Sunucu beklenmeyen yanıt döndü (HTTP ${res.statusCode}).');
   }
 
-  /// DÜZELTME (08.07.2026): "Limit Aşan" filtresi önceden sadece o an
-  /// YÜKLENMİŞ sayfadaki carileri süzüyordu — limiti aşan cari sonraki
-  /// sayfalardaysa hiç görünmüyordu (bkz. kullanıcı bulgusu). Bu metod
-  /// TÜM sayfaları tarar, boş sayfa gelene kadar durmaz — "Limit Aşan"
+  /// Tüm sayfaları tarar, boş sayfa gelene kadar durmaz — "Limit Aşan"
   /// gibi tüm veri setine bakması gereken filtreler için kullanılır.
   static Future<List<CustomerCard>> getAllCards({int pageSize = 200, int maxPages = 50}) async {
     final all = <CustomerCard>[];
@@ -75,10 +72,9 @@ class CustomerService {
     throw Exception('Sunucu beklenmeyen yanıt döndü (HTTP ${res.statusCode}).');
   }
 
-
-  /// GET /api/CurrentCards/due-check?currentCode=... — swagger'da yanıt
-  /// şeması BELGELİ DEĞİLDİ ama canlıda doğrulandı (10.07.2026): bkz.
-  /// DueCheckInfo.fromJson (customer_card_model.dart).
+  /// GET /api/CurrentCards/due-check?currentCode=... — yanıt şeması
+  /// swagger'da belgeli değil, bkz. DueCheckInfo.fromJson
+  /// (customer_card_model.dart).
   static Future<DueCheckInfo?> getDueCheck(String currentCode) async {
     final res = await SmMobileClient.instance.get(
       '/api/CurrentCards/due-check',
@@ -95,10 +91,10 @@ class CustomerService {
     throw Exception('Sunucu beklenmeyen yanıt döndü (HTTP ${res.statusCode}).');
   }
 
-  /// GET /api/CurrentCards/code1/{code} — bir cari'yi kodundan tek seferde
-  /// çeker (canlıda doğrulandı, 10.07.2026 — CurrentCardView şemasıyla
-  /// AYNI, tek nesne döner). "Vadesi Geçmiş Cari" bildirim listesinden bir
-  /// kayda dokunulduğunda tam cari kart detayına gitmek için kullanılır.
+  /// GET /api/CurrentCards/code1/{code} — bir cariyi kodundan tek seferde
+  /// çeker (CurrentCardView şemasıyla aynı, tek nesne döner). "Vadesi
+  /// Geçmiş Cari" bildirim listesinden bir kayda dokunulduğunda tam cari
+  /// kart detayına gitmek için kullanılır.
   static Future<CustomerCard?> getCardByCode(String code) async {
     final res = await SmMobileClient.instance.get('/api/CurrentCards/code1/$code');
     if (res.statusCode == 200 && res.data is Map<String, dynamic>) {

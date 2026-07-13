@@ -1,31 +1,8 @@
 // lib/features/reports/extra_report_model.dart
 //
-// EKLENDİ (08.07.2026 — API taraması): erken uyarı sistemine uygun,
-// swagger.json'da GERÇEKTEN var olan ama daha önce hiç kullanılmamış uçlar.
-// Hiçbiri uydurulmadı — swagger.json'da gerçekten kayıtlı uçlar.
-//
-// GÜNCELLENDİ (09.07.2026 — kullanıcı talimatı): "Açık Sayım Belgeleri" ve
-// "Çek Takibi" kaldırıldı:
-//   • Açık Sayım Belgeleri: canlı veritabanında (InventoryCount tablosu)
-//     gerçekten açık (Status=0) 14 kayıt olduğu doğrulandı, ama API
-//     (/api/InventoryCounts/open-documents) boş dizi döndürüyordu — gerçek
-//     bir sunucu hatası, istemci tarafında düzeltilemez (bkz.
-//     backend_handoff/YENI_KATEGORILER_09_07_2026.md §0.3).
-//   • Çek Takibi: veritabanında (CHEQUE_CARD) veri var ama en son çek vadesi
-//     2021-07-15 — yani bu firmada 2021'den beri güncel çek girilmemiş,
-//     rapor doğru şekilde boş dönüyor ama kullanıcı için anlamsız/işe
-//     yaramaz durumda.
-// İkisi de kullanıcı talimatıyla kaldırıldı.
-//
-// GÜNCELLENDİ (10.07.2026 — kullanıcı talimatı): "Yavaş Hareket Eden Stok"
-// (eski adıyla "aging") kapsam dışı bırakıldı — raporlardan, dashboard
-// özetinden ve tüm hesaplamalardan tamamen kaldırıldı.
-//
-// GÜNCELLENDİ (10.07.2026 — "tüm metinler Türkçe, ham JSON gösterilmesin"
-// talimatı): "Ödenmemiş Evraklar" artık ham Map<String,dynamic> yerine tipli
-// UnpaidVoucher modeliyle çalışıyor — alan adları (voucherNo, currentCode,
-// vb.) kullanıcıya asla gösterilmiyor, toRow() sadece Türkçe etiketler üretir.
-// Şema canlı testte doğrulandı (09.07.2026, /api/Vouchers/report).
+// Sayım Farkı ve Ödenmemiş Evraklar kategorilerinin modelleri. İkisi de
+// tipli sınıflarla çalışır — sunucu alan adları (voucherNo, currentCode
+// vb.) kullanıcıya gösterilmez, toRow() Türkçe etiketler üretir.
 
 import 'package:flutter/material.dart';
 
@@ -104,7 +81,7 @@ class InventoryDifference {
 }
 
 /// GET /api/Vouchers/report?isPaymentDone=false — Ödenmemiş Evraklar.
-/// Şema swagger'da belgesiz, canlı testte doğrulandı (09.07.2026):
+/// Şema swagger'da belgesiz, canlı test edilerek doğrulandı:
 /// düz dizi, alanlar: totalQuantity, cost, issueDate, documentType,
 /// documentName, voucherNo, currentCode, currencySymbol, currentExplanation,
 /// currencyCode, voucherRemainderAmount, voucherCharge, voucherNetChargeTL,

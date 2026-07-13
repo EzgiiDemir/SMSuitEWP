@@ -28,16 +28,12 @@ class PdfExportService {
   static String _clean(String text) =>
       text.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'), '').trim();
 
-  /// EKLENDİ (08.07.2026 — UI/UX turu): NotificationReport uçlarının ham
-  /// (Map<String,dynamic>) satırlarını PDF'e döker. Alan adları sunucu
-  /// tarafında henüz kesinleşmediği için (bkz. notification_reports_screen.dart)
-  /// sabit bir kolon şeması VARSAYILMAZ — kolonlar, satırlarda GERÇEKTEN
-  /// bulunan anahtarlardan otomatik çıkarılır.
-  /// [filterSummary] EKLENDİ (09.07.2026 — "PDF/Excel her kategoride
-  /// filtrelere özel olmalı" talimatı): o an ekranda aktif olan filtrelerin
-  /// (tarih aralığı, eşik, arama metni vb.) okunabilir özeti — verilirse
-  /// PDF başlığının altında ayrı bir satırda gösterilir. Böylece dosya,
-  /// uygulama kapatıldıktan sonra da HANGİ filtreyle alındığını belli eder.
+  /// Satırları (Map<String,dynamic>) PDF'e döker — sabit bir kolon şeması
+  /// varsaymaz, kolonlar satırlarda gerçekten bulunan anahtarlardan
+  /// otomatik çıkarılır.
+  /// [filterSummary] verilirse, o an ekranda aktif olan filtrelerin
+  /// (tarih aralığı, eşik, arama metni vb.) okunabilir özeti PDF başlığının
+  /// altında ayrı bir satırda gösterilir.
   static Future<void> exportReportRows(
     List<Map<String, dynamic>> rows, {
     required String title,

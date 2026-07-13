@@ -1,9 +1,7 @@
 // lib/features/reports/extra_reports_screen.dart
 //
-// EKLENDİ (08.07.2026 — API taraması): erken uyarı sistemine uygun,
-// swagger.json'da gerçekten var olan ama daha önce hiç kullanılmamış 3 rapor:
-// Sayım Farkı (tam şema belgeli), Çek Takibi ve Yavaş Hareket Eden Stok
-// (bu ikisinin yanıt şeması belgesiz — ham satırlar gösterilir, bkz.
+// Sayım Farkı ve Ödenmemiş Evraklar raporlarının ortak ekranı — hangi
+// kategorinin gösterileceği initialType parametresiyle belirlenir (bkz.
 // extra_reports_service.dart).
 
 import 'package:flutter/material.dart';
@@ -27,13 +25,12 @@ class ExtraReportsScreen extends StatefulWidget {
   State<ExtraReportsScreen> createState() => _ExtraReportsScreenState();
 }
 
-/// Sayım Farkı için hızlı tarih aralığı seçimi (kullanıcı talimatı,
-/// 10.07.2026): karşılaştırma her zaman GÜNCEL tarihe göre dinamik
-/// hesaplanır (ör. "7 Gün" bugünden 7 gün öncesine kadar olan sayımları
-/// gösterir — sabit bir tarih değil). /api/InventoryCounts/WithDifferences
-/// sunucu tarafında tarih parametresi almadığı için (swagger'da doğrulandı)
-/// bu filtre İSTEMCİ TARAFINDA, zaten çekilmiş satırların gerçek countDate
-/// alanı üzerinden uygulanır.
+/// Sayım Farkı için hızlı tarih aralığı seçimi — karşılaştırma her zaman
+/// güncel tarihe göre dinamik hesaplanır (ör. "7 Gün" bugünden 7 gün
+/// öncesine kadar olan sayımları gösterir). /api/InventoryCounts/WithDifferences
+/// sunucu tarafında tarih parametresi almadığı için bu filtre istemci
+/// tarafında, zaten çekilmiş satırların gerçek countDate alanı üzerinden
+/// uygulanır.
 enum InventoryDateRange { all, today, twoDays, sevenDays, thirtyDays }
 
 extension InventoryDateRangeX on InventoryDateRange {
@@ -78,9 +75,8 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
   DateTime? _endDate;
   InventoryDateRange _dateRange = InventoryDateRange.all;
 
-  // EKLENDİ (09.07.2026 — "görüldü" mekanizması): satır listeden KALKMAZ
-  // (bkz. row_detail_sheet.dart üst yorumu — sorun görüldü diye ortadan
-  // kalkmaz) ama isteyen "Sadece Görülmeyenler" ile listeyi daraltabilir.
+  // "Görüldü" işareti satırı listeden kaldırmaz (bkz. row_detail_sheet.dart)
+  // ama isteyen "Sadece Görülmeyenler" ile listeyi daraltabilir.
   Set<String> _seenKeys = {};
   bool _onlyUnseen = false;
 
@@ -212,10 +208,9 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
     return InsightEngine.analyzeUnpaidVouchers(_voucherRows);
   }
 
-  /// EKLENDİ (09.07.2026 — "kart tıklayınca detay+AI yorumu" talimatı):
-  /// her iki kategori de tam şemalı tipli model olduğu için (InventoryDifference
-  /// / UnpaidVoucher) ikisi de kesin, "Giriş-Gelişme-Sonuç-Çözüm" formatlı
-  /// analiz üretir (bkz. insight_engine.dart).
+  /// Her iki kategori de tam şemalı tipli model olduğu için (InventoryDifference
+  /// / UnpaidVoucher) ikisi de "Giriş-Gelişme-Sonuç-Çözüm" formatlı analiz
+  /// üretir (bkz. insight_engine.dart).
   void _openRowDetail(Map<String, dynamic> row) {
     Insight insight;
     if (_type == ExtraReportType.inventoryDiff) {
@@ -262,17 +257,15 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
           IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
         ],
       ),
-      // GÜNCELLENDİ (10.07.2026 — "üstte kategori sekmesi olmasın, kullanıcı
-      // sadece seçtiği kategoriyi görsün" talimatı): kategori artık SADECE
-      // giriş noktasından (Dashboard kartı / bildirim listesi) belirlenir —
-      // bu ekranda kategori değiştirme seçeneği YOK. Başka kategoriye
-      // geçmek isteyen kullanıcı geri dönüp ilgili karta tekrar dokunur.
+      // Kategori sadece giriş noktasından (Dashboard kartı / bildirim
+      // listesi) belirlenir — bu ekranda kategori değiştirme seçeneği yok.
+      // Başka kategoriye geçmek isteyen kullanıcı geri dönüp ilgili karta
+      // tekrar dokunur.
       body: ResponsiveCenter(child: Column(children: [
-        // EKLENDİ (10.07.2026 — "kullanıcı dostu tarih filtresi" talimatı):
-        // Sayım Farkı için yatay hızlı-seçim yerine dropdown — karşılaştırma
-        // her zaman GÜNCEL tarihe göre dinamik hesaplanır. Sunucu tarih
-        // parametresi almadığı için (WithDifferences uç noktası parametresiz)
-        // bu filtre İSTEMCİ TARAFINDA, gerçek countDate alanı üzerinden uygulanır.
+        // Sayım Farkı karşılaştırması her zaman güncel tarihe göre dinamik
+        // hesaplanır. Sunucu tarih parametresi almadığı için (WithDifferences
+        // uç noktası parametresiz) bu filtre istemci tarafında, gerçek
+        // countDate alanı üzerinden uygulanır.
         if (_type == ExtraReportType.inventoryDiff)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),

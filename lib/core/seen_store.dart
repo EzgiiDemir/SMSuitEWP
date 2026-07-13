@@ -1,12 +1,10 @@
 // lib/core/seen_store.dart
 //
-// EKLENDİ (09.07.2026 — "detay kartına görüldü butonu" talimatı): rapor
-// satırları için basit, İSTEMCİ TARAFINDA tutulan "görüldü" işareti.
-// Backend'de bu ad-hoc rapor satırları (NotificationReport/ExtraReports)
-// için bir "acknowledge" ucu YOK — bu yüzden gerçek bir sunucu senkronu
-// UYDURULMADI. Bunun yerine yalnızca bu cihazda hatırlanan, kullanıcının
-// kendi takibi için bir işaretleme (SharedPreferences). Cihaz değişirse
-// veya uygulama silinirse sıfırlanır — bu AÇIKÇA bir sınırlama, gizlenmiyor.
+// Rapor satırları için istemci tarafında tutulan "görüldü" işareti.
+// Backend'de bu rapor satırları için bir onay/acknowledge ucu yok — bu
+// yüzden yalnızca bu cihazda hatırlanan, kullanıcının kendi takibi için
+// bir işaretleme (SharedPreferences). Cihaz değişirse veya uygulama
+// silinirse sıfırlanır.
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -28,10 +26,8 @@ class SeenStore {
     return seen.contains(key);
   }
 
-  /// EKLENDİ (09.07.2026 — "sadece görülmeyenler" filtresi + liste
-  /// üzerinde görüldü rozeti için): tüm namespace'in görüldü kümesini
-  /// TEK seferde döner — her satır için ayrı ayrı SharedPreferences
-  /// okumak yerine, liste bir kez yüklenirken bu çağrılır.
+  /// Tüm namespace'in görüldü kümesini tek seferde döner — liste
+  /// yüklenirken bir kez çağrılır, her satır için ayrı okuma yapılmaz.
   static Future<Set<String>> getAll(String namespace) => _load(namespace);
 
   static Future<void> markSeen(String namespace, String key) async {
