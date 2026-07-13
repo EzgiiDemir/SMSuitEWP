@@ -1,0 +1,57 @@
+{
+  "@@locale": "tr",
+
+  "appName": "SM Guard",
+  "@appName": {"description": "Uygulama adı — genellikle çevrilmez ama altyapı gereği burada tutulur."},
+
+  "appTagline": "Erken Uyarı Sistemi",
+
+  "loginTitle": "Giriş Yap",
+  "loginUsernameLabel": "Kullanıcı Adı",
+  "loginPasswordLabel": "Şifre",
+  "loginButton": "Giriş Yap",
+  "loginRequiredField": "Zorunlu alan",
+  "loginSqlServerLabel": "SQL Server",
+  "loginTapToChange": "Değiştirmek için dokunun",
+  "loginOfflineBanner": "Çevrimdışı mod — SQL Server'a ulaşılamıyor. Önbellek verileri gösterilecek.",
+
+  "navDashboard": "Panel",
+  "navWarnings": "Uyarılar",
+  "navStock": "Stok",
+  "navCustomers": "Cariler",
+  "navSettings": "Ayarlar",
+
+  "warningsTitleActive": "Uyarılar ({count} aktif)",
+  "@warningsTitleActive": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "warningsTitleSeen": "Görülen Uyarılar ({count})",
+  "@warningsTitleSeen": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "warningsCategoriesTitle": "Uyarı Kategorileri",
+  "warningsSearchHint": "Ürün, kullanıcı, evrak no ara...",
+  "warningsClearFilters": "Filtreleri Temizle",
+  "warningsExportPdf": "PDF Olarak Yazdır / Kaydet",
+  "warningsEmptyTitle": "Aktif uyarı yok",
+  "warningsEmptySubtitle": "Seçili filtrede her şey yolunda görünüyor.",
+  "warningsAcknowledge": "Gördüm",
+
+  "settingsTitle": "Ayarlar",
+  "settingsThresholdsSection": "Uyarı Eşikleri",
+  "settingsRoleSection": "Rol & Yetki",
+  "settingsHelpSection": "Yardım",
+  "settingsReplayOnboarding": "Tanıtım Turunu Tekrar İzle",
+  "settingsResetButton": "Ayarları Sıfırla",
+  "settingsLanguageLabel": "Dil",
+
+  "onboardingSkip": "Atla",
+  "onboardingNext": "İleri",
+  "onboardingStart": "Başla",
+
+  "commonSave": "Kaydet",
+  "commonCancel": "İptal",
+  "commonClose": "Kapat",
+  "commonTest": "Test Et",
+  "commonRetry": "Tekrar Dene"
+}

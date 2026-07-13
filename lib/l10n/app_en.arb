@@ -1,0 +1,49 @@
+{
+  "@@locale": "en",
+
+  "appName": "SM Guard",
+  "appTagline": "Early Warning System",
+
+  "loginTitle": "Sign In",
+  "loginUsernameLabel": "Username",
+  "loginPasswordLabel": "Password",
+  "loginButton": "Sign In",
+  "loginRequiredField": "Required field",
+  "loginSqlServerLabel": "SQL Server",
+  "loginTapToChange": "Tap to change",
+  "loginOfflineBanner": "Offline mode — SQL Server unreachable. Showing cached data.",
+
+  "navDashboard": "Dashboard",
+  "navWarnings": "Warnings",
+  "navStock": "Stock",
+  "navCustomers": "Customers",
+  "navSettings": "Settings",
+
+  "warningsTitleActive": "Warnings ({count} active)",
+  "warningsTitleSeen": "Reviewed Warnings ({count})",
+  "warningsCategoriesTitle": "Warning Categories",
+  "warningsSearchHint": "Search product, user, document no...",
+  "warningsClearFilters": "Clear Filters",
+  "warningsExportPdf": "Export / Print as PDF",
+  "warningsEmptyTitle": "No active warnings",
+  "warningsEmptySubtitle": "Everything looks good for the selected filter.",
+  "warningsAcknowledge": "Mark as Seen",
+
+  "settingsTitle": "Settings",
+  "settingsThresholdsSection": "Warning Thresholds",
+  "settingsRoleSection": "Role & Permissions",
+  "settingsHelpSection": "Help",
+  "settingsReplayOnboarding": "Replay Onboarding Tour",
+  "settingsResetButton": "Reset Settings",
+  "settingsLanguageLabel": "Language",
+
+  "onboardingSkip": "Skip",
+  "onboardingNext": "Next",
+  "onboardingStart": "Get Started",
+
+  "commonSave": "Save",
+  "commonCancel": "Cancel",
+  "commonClose": "Close",
+  "commonTest": "Test",
+  "commonRetry": "Retry"
+}
