@@ -1,7 +1,7 @@
 {
   "@@locale": "tr",
 
-  "appName": "SM Guard",
+  "appName": "SMSuit EWP",
   "@appName": {"description": "Uygulama adı — genellikle çevrilmez ama altyapı gereği burada tutulur."},
 
   "appTagline": "Erken Uyarı Sistemi",

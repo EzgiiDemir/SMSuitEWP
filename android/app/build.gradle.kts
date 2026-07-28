@@ -16,7 +16,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.gigabytetd.smguard"
+        applicationId = "com.gigabytetd.smsuitewp"
         minSdk = 26        // Android 8.0 Oreo
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -296,20 +296,26 @@ class _NotificationTile extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
-                  child: Text(nativeTypeLabel(n.type), style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
-                ),
-                const Spacer(),
-                Text(dateLabel, style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant)),
-              ]),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
+                child: Text(nativeTypeLabel(n.type), style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+              ),
               const SizedBox(height: 4),
               Text(n.title,
                   style: TextStyle(fontSize: 13.5, fontWeight: n.isRead ? FontWeight.normal : FontWeight.w700)),
               const SizedBox(height: 2),
               Text(n.body, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              const SizedBox(height: 4),
+              Row(children: [
+                Icon(Icons.person_outline, size: 11, color: cs.onSurfaceVariant),
+                const SizedBox(width: 3),
+                Text(n.userCode, style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant)),
+                const SizedBox(width: 10),
+                Icon(Icons.schedule, size: 11, color: cs.onSurfaceVariant),
+                const SizedBox(width: 3),
+                Text(dateLabel, style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant)),
+              ]),
             ]),
           ),
         ]),

@@ -6,6 +6,10 @@
 // Her satır tipli bir modelden (bkz. native_notification_report_models.dart)
 // üretilen Türkçe toRow() çıktısını gösterir; ham sunucu alan adları
 // kullanıcıya gösterilmez.
+//
+// Eşik değerleri (min. stok, fiyat kademesi, min. kâr marjı, cari kodu)
+// burada DEĞİL, Ayarlar → Bildirim Ayarları'nda düzenlenir — bu ekran
+// sadece o kayıtlı ayarlarla sonucu gösterir (bkz. _loadSetting).
 
 import 'package:flutter/material.dart';
 import '../../core/csv_export_service.dart';
@@ -19,9 +23,34 @@ import '../../core/seen_store.dart';
 import '../../core/session.dart';
 import '../customers/customer_detail_screen.dart';
 import '../customers/customer_service.dart';
+import '../settings/settings_screen.dart';
 import 'native_notification_model.dart';
 import 'native_notification_report_models.dart';
 import 'native_notification_service.dart';
+
+extension SeverityUi on Severity {
+  Color get color => switch (this) {
+        Severity.critical => const Color(0xFFC62828), // kırmızı
+        Severity.warning => const Color(0xFFEF6C00), // turuncu
+        Severity.caution => const Color(0xFFF9A825), // sarı
+      };
+  String get label => switch (this) {
+        Severity.critical => 'Kritik',
+        Severity.warning => 'Uyarı',
+        Severity.caution => 'Dikkat',
+      };
+}
+
+enum _SortMode { defaultOrder, nameAsc, nameDesc, riskDesc }
+
+extension on _SortMode {
+  String get label => switch (this) {
+        _SortMode.defaultOrder => 'Varsayılan Sıra',
+        _SortMode.nameAsc => 'A - Z',
+        _SortMode.nameDesc => 'Z - A',
+        _SortMode.riskDesc => 'Riskliden Risksize',
+      };
+}
 
 class NotificationReportsScreen extends StatefulWidget {
   final NativeNotificationType initialType;
@@ -38,32 +67,58 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
   bool _exporting = false;
   String? _error;
 
-  // Filtreler
-  final _minStokCtrl = TextEditingController(text: '0');
-  int _priceIndex = 1;
-  // Sunucu bu değeri zorunlu istiyor (boşsa HTTP 400 döner) — alan boş
-  // görünüp arka planda 400 almak yerine, gerçekte gönderilecek değeri
-  // baştan gösteriyoruz.
-  final _minMarginCtrl = TextEditingController(text: '20');
-  final _currentCodeCtrl = TextEditingController();
+  // Eşik ayarı (minStokEsigi/priceIndex/minProfitMargin/currentCode) artık
+  // burada girilmiyor — Ayarlar'da kayıtlı NativeNotificationSetting'den
+  // okunur (bkz. _load). null ise henüz ayar kaydedilmemiş demektir,
+  // servis varsayılanlarıyla çalışılır.
+  NativeNotificationSetting? _setting;
 
   // Sonuç içi arama — belirli bir kolona göre değil, satırdaki tüm
   // değerlere göre arar.
   final _searchCtrl = TextEditingController();
   String _searchText = '';
+  _SortMode _sortMode = _SortMode.defaultOrder;
 
   // "Görüldü" işareti listeden satırı kaldırmaz, isteyen "Sadece
   // Görülmeyenler" ile daraltabilir (bkz. row_detail_sheet.dart).
   Set<String> _seenKeys = {};
   bool _onlyUnseen = false;
 
-  List<Map<String, dynamic>> get _filteredRows {
-    var rows = _rows;
-    if (_onlyUnseen) rows = rows.where((r) => !_seenKeys.contains(SeenStore.rowKey(r))).toList();
-    if (_searchText.trim().isEmpty) return rows;
-    final q = _searchText.trim().toLowerCase();
-    return rows.where((r) => r.values.any((v) => (v?.toString() ?? '').toLowerCase().contains(q))).toList();
+  String get _nameKey => _type == NativeNotificationType.overdueAccounts ? 'Cari Adı' : 'Ürün Adı';
+
+  int _compareRows(int ia, int ib) {
+    switch (_sortMode) {
+      case _SortMode.defaultOrder:
+        return 0;
+      case _SortMode.nameAsc:
+        return (_rows[ia][_nameKey]?.toString() ?? '').compareTo(_rows[ib][_nameKey]?.toString() ?? '');
+      case _SortMode.nameDesc:
+        return (_rows[ib][_nameKey]?.toString() ?? '').compareTo(_rows[ia][_nameKey]?.toString() ?? '');
+      case _SortMode.riskDesc:
+        final sa = ia < _severities.length ? _severities[ia].index : 99;
+        final sb = ib < _severities.length ? _severities[ib].index : 99;
+        return sa.compareTo(sb);
+    }
   }
+
+  // row ile severity'yi hizalı tutmak için önce indeks bazında filtrelenir
+  // ve sıralanır, sonra ikisi ayrı listeler olarak (aynı sırada) döndürülür.
+  List<int> get _filteredIndices {
+    var indices = List<int>.generate(_rows.length, (i) => i);
+    if (_onlyUnseen) indices = indices.where((i) => !_seenKeys.contains(SeenStore.rowKey(_rows[i]))).toList();
+    if (_searchText.trim().isNotEmpty) {
+      final q = _searchText.trim().toLowerCase();
+      indices = indices.where((i) => _rows[i].values.any((v) => (v?.toString() ?? '').toLowerCase().contains(q))).toList();
+    }
+    if (_sortMode != _SortMode.defaultOrder) {
+      indices = [...indices]..sort(_compareRows);
+    }
+    return indices;
+  }
+
+  List<Map<String, dynamic>> get _filteredRows => [for (final i in _filteredIndices) _rows[i]];
+  List<Severity?> get _filteredSeverities =>
+      [for (final i in _filteredIndices) (i < _severities.length ? _severities[i] : null)];
 
   Future<void> _loadSeenKeys() async {
     final keys = await SeenStore.getAll(_type.name);
@@ -79,34 +134,15 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
 
   @override
   void dispose() {
-    _minStokCtrl.dispose();
-    _minMarginCtrl.dispose();
-    _currentCodeCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   String get _filterSummary {
-    final parts = <String>[];
-    switch (_type) {
-      case NativeNotificationType.lowStock:
-        parts.add('Min. Stok Eşiği: ${_minStokCtrl.text}');
-        break;
-      case NativeNotificationType.belowCost:
-        parts.add('Fiyat Kademesi: $_priceIndex');
-        break;
-      case NativeNotificationType.belowProfitMargin:
-        parts.add('Fiyat Kademesi: $_priceIndex');
-        parts.add('Min. Kâr Marjı: %${_minMarginCtrl.text}');
-        break;
-      case NativeNotificationType.overdueAccounts:
-        if (_currentCodeCtrl.text.trim().isNotEmpty) parts.add('Cari Kodu: ${_currentCodeCtrl.text.trim()}');
-        break;
-      case NativeNotificationType.unknown:
-        break;
-    }
+    final parts = <String>['Eşik: Ayarlar\'dan'];
+    if (_sortMode != _SortMode.defaultOrder) parts.add('Sıralama: ${_sortMode.label}');
     if (_searchText.trim().isNotEmpty) parts.add('Arama: "${_searchText.trim()}"');
-    return parts.isEmpty ? 'Yok' : parts.join(', ');
+    return parts.join(', ');
   }
 
   Future<void> _export({required bool asExcel}) async {
@@ -140,16 +176,14 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
     }
   }
 
-  // Vadesi Geçmiş Cari satırları ham bir satır paneli yerine gerçek cari
-  // kart detayına (CustomerDetailScreen) götürür — o ekran bakiye/limit/
-  // vade bilgisini doğru para birimi ve Türkçe sayı formatıyla gösterir.
+  // Tüm tipler AYNI detay panelini (RowDetailSheet) açar — böylece "Görüldü"
+  // işareti Vadesi Geçmiş Cari dahil her kategoride tutarlı çalışır. Cari
+  // kartının tam detayına gitmek isteyenler için panel içine ayrı bir
+  // "Cari Kartını Aç" aksiyonu eklenir (bkz. RowDetailSheet.secondaryAction*).
   void _openRowDetail(Map<String, dynamic> row) {
+    String? customerCode;
     if (_type == NativeNotificationType.overdueAccounts) {
-      final code = row['Cari Kodu']?.toString();
-      if (code != null && code.isNotEmpty) {
-        _openCustomerDetail(code);
-        return;
-      }
+      customerCode = row['Cari Kodu']?.toString();
     }
     showModalBottomSheet(
       context: context,
@@ -161,6 +195,10 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
         row: row,
         seenNamespace: _type.name,
         seenKey: SeenStore.rowKey(row),
+        secondaryActionLabel: (customerCode != null && customerCode.isNotEmpty) ? 'Cari Kartını Aç' : null,
+        onSecondaryAction: (customerCode != null && customerCode.isNotEmpty)
+            ? () => _openCustomerDetail(customerCode!)
+            : null,
       ),
     ).then((_) => _loadSeenKeys());
   }
@@ -191,39 +229,60 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
   List<BelowCostRow> _belowCostRows = [];
   List<BelowProfitMarginRow> _belowMarginRows = [];
   List<OverdueAccountRow> _overdueRows = [];
+  List<Severity> _severities = [];
 
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     _loadSeenKeys();
     try {
+      // Eşik ayarı Ayarlar'dan okunur — bu ekranda tekrar sorulmaz.
+      NativeNotificationSetting? setting;
+      try {
+        final all = await NativeNotificationService.getSettings();
+        for (final s in all) {
+          if (s.type == _type) { setting = s; break; }
+        }
+      } catch (_) {
+        // Ayarlar alınamazsa servis varsayılanlarıyla devam edilir.
+      }
+
       List<Map<String, dynamic>> rows;
+      List<Severity> severities;
       switch (_type) {
         case NativeNotificationType.lowStock:
           _lowStockRows = await NativeNotificationService.getLowStockReport(
-              minStokEsigi: int.tryParse(_minStokCtrl.text) ?? 0);
+              minStokEsigi: setting?.minStokEsigi ?? 0);
           rows = _lowStockRows.map((e) => e.toRow()).toList();
+          severities = _lowStockRows.map((e) => e.severity).toList();
           break;
         case NativeNotificationType.belowCost:
-          _belowCostRows = await NativeNotificationService.getBelowCostReport(priceIndex: _priceIndex);
+          _belowCostRows = await NativeNotificationService.getBelowCostReport(priceIndex: setting?.priceIndex ?? 1);
           rows = _belowCostRows.map((e) => e.toRow()).toList();
+          severities = _belowCostRows.map((e) => e.severity).toList();
           break;
         case NativeNotificationType.belowProfitMargin:
+          final minMargin = setting?.minProfitMargin ?? 20;
           _belowMarginRows = await NativeNotificationService.getBelowProfitMarginReport(
-            priceIndex: _priceIndex,
-            minProfitMargin: double.tryParse(_minMarginCtrl.text),
+            priceIndex: setting?.priceIndex ?? 1,
+            minProfitMargin: minMargin,
           );
           rows = _belowMarginRows.map((e) => e.toRow()).toList();
+          severities = _belowMarginRows.map((e) => e.severity(minMargin)).toList();
           break;
         case NativeNotificationType.overdueAccounts:
-          _overdueRows = await NativeNotificationService.getOverdueAccountsReport(
-              currentCode: _currentCodeCtrl.text.trim().isEmpty ? null : _currentCodeCtrl.text.trim());
+          _overdueRows = await NativeNotificationService.getOverdueAccountsReport(currentCode: setting?.currentCode);
           rows = _overdueRows.map((e) => e.toRow()).toList();
+          final maxAmount = _overdueRows.isEmpty
+              ? 0.0
+              : _overdueRows.map((e) => e.overdueTotalAmount).reduce((a, b) => a > b ? a : b);
+          severities = _overdueRows.map((e) => e.severity(maxAmount)).toList();
           break;
         case NativeNotificationType.unknown:
           rows = const [];
+          severities = const [];
           break;
       }
-      if (mounted) setState(() { _rows = rows; _loading = false; });
+      if (mounted) setState(() { _setting = setting; _rows = rows; _severities = severities; _loading = false; });
     } catch (e) {
       if (mounted) setState(() { _error = 'Rapor alınamadı: $e'; _loading = false; });
     }
@@ -269,6 +328,14 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
       appBar: AppBar(
         title: Text(nativeTypeLabel(_type)),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: 'Eşik Ayarları',
+            onPressed: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
+              _load();
+            },
+          ),
           ExportToolbar(
             exporting: _exporting,
             hasData: _filteredRows.isNotEmpty,
@@ -282,26 +349,18 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
       // gelinen tek kategoriyi gösterir. Başka kategoriye geçmek için
       // kullanıcı geri dönüp ilgili bildirim/karta tekrar dokunur.
       body: ResponsiveCenter(child: Column(children: [
-        _buildFilterBar(cs),
-        if (!_loading && _error == null && _rows.isNotEmpty)
+        if (_setting != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: FilterChip(
-                avatar: const Icon(Icons.visibility_off_outlined, size: 14),
-                label: const Text('Sadece Görülmeyenler'),
-                selected: _onlyUnseen,
-                onSelected: (v) => setState(() => _onlyUnseen = v),
-                visualDensity: VisualDensity.compact,
-                labelStyle: const TextStyle(fontSize: 11),
-                showCheckmark: false,
-              ),
+              child: Text(_thresholdSummary(_setting!),
+                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
             ),
           ),
-        if (!_loading && _error == null && _rows.isNotEmpty)
+        if (!_loading && _error == null && _rows.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             child: TextField(
               controller: _searchCtrl,
               onChanged: (v) => setState(() => _searchText = v),
@@ -319,6 +378,39 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Row(children: [
+              Icon(Icons.sort, size: 16, color: cs.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<_SortMode>(
+                    isExpanded: true,
+                    isDense: true,
+                    value: _sortMode,
+                    style: TextStyle(fontSize: 12, color: cs.onSurface),
+                    items: [
+                      for (final s in _SortMode.values)
+                        DropdownMenuItem(value: s, child: Text(s.label)),
+                    ],
+                    onChanged: (v) { if (v != null) setState(() => _sortMode = v); },
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilterChip(
+                avatar: const Icon(Icons.visibility_off_outlined, size: 14),
+                label: const Text('Sadece Görülmeyenler'),
+                selected: _onlyUnseen,
+                onSelected: (v) => setState(() => _onlyUnseen = v),
+                visualDensity: VisualDensity.compact,
+                labelStyle: const TextStyle(fontSize: 11),
+                showCheckmark: false,
+              ),
+            ]),
+          ),
+        ],
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -340,7 +432,7 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
                               color: _rows.isEmpty ? Colors.green.shade400 : cs.onSurfaceVariant,
                             ),
                             const SizedBox(height: 8),
-                            Text(_rows.isEmpty ? 'Bu filtreye uyan kayıt yok.' : 'Aramaya uyan sonuç yok.'),
+                            Text(_rows.isEmpty ? 'Bu eşiğe uyan kayıt yok.' : 'Aramaya uyan sonuç yok.'),
                           ]),
                         )
                       : RefreshIndicator(
@@ -356,6 +448,7 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
                               final row = _filteredRows[i - 1];
                               return _RowCard(
                                 row: row,
+                                severity: _filteredSeverities[i - 1],
                                 onTap: () => _openRowDetail(row),
                                 isSeen: _seenKeys.contains(SeenStore.rowKey(row)),
                               );
@@ -367,133 +460,89 @@ class _NotificationReportsScreenState extends State<NotificationReportsScreen> {
     );
   }
 
-
-  Widget _buildFilterBar(ColorScheme cs) {
-    Widget field(Widget child) => Padding(padding: const EdgeInsets.only(right: 8), child: SizedBox(width: 150, child: child));
+  String _thresholdSummary(NativeNotificationSetting s) {
     switch (_type) {
       case NativeNotificationType.lowStock:
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              field(TextField(
-                controller: _minStokCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Min. Stok Eşiği', isDense: true, border: OutlineInputBorder()),
-              )),
-              FilledButton(onPressed: _load, child: const Text('Uygula')),
-            ]),
-            // Bu, tek/genel bir eşik değeridir; ürünün kendi tanımlı
-            // minimum stok seviyesi (Stok Kartları → "Min. Altı" filtresinin
-            // kullandığı MIN_AMOUNT alanı) ile ilgisi yoktur — girilen
-            // değerin altında mevcut stoku olan tüm ürünler listelenir.
-            const Padding(
-              padding: EdgeInsets.only(top: 6, bottom: 2),
-              child: Text(
-                'Buraya girdiğiniz sayı, TÜM ürünler için ortak tek bir eşiktir (ürünün kendi tanımlı minimum '
-                'stok seviyesi değil) — mevcut stoku bu değerin altında olan ürünler listelenir. Ürüne özel '
-                'minimum stok seviyesine göre filtrelemek isterseniz Stok Kartları ekranındaki "Min. Altı" '
-                'filtresini kullanın.',
-                style: TextStyle(fontSize: 11, color: Colors.grey),
-              ),
-            ),
-          ]),
-        );
+        return 'Eşik (Ayarlar): Min. Stok ${s.minStokEsigi ?? 0}';
       case NativeNotificationType.belowCost:
+        return 'Eşik (Ayarlar): Fiyat Kademesi ${s.priceIndex ?? 1}';
       case NativeNotificationType.belowProfitMargin:
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              field(DropdownButtonFormField<int>(
-                initialValue: _priceIndex,
-                decoration: const InputDecoration(labelText: 'Fiyat Kademesi', isDense: true, border: OutlineInputBorder()),
-                // "Satış 1/2/3" hangi iş anlamına (perakende/toptan/bayi
-                // gibi) geldiği ERP kurulumuna göre değişir — bu yüzden
-                // uydurma bir isim kullanılmaz, ne olduğu açıkça anlatılır
-                // (bkz. aşağıdaki not).
-                items: const [1, 2, 3]
-                    .map((v) => DropdownMenuItem(value: v, child: Text('Satış Fiyatı $v')))
-                    .toList(),
-                onChanged: (v) => setState(() => _priceIndex = v ?? 1),
-              )),
-              if (_type == NativeNotificationType.belowProfitMargin)
-                field(TextField(
-                  controller: _minMarginCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Min. Kâr Marjı (%)', isDense: true, border: OutlineInputBorder()),
-                )),
-              FilledButton(onPressed: _load, child: const Text('Uygula')),
-            ]),
-            const Padding(
-              padding: EdgeInsets.only(top: 6, bottom: 2),
-              child: Text(
-                'Çoğu üründe 3 farklı satış fiyatı tanımlı olabilir (ör. perakende/toptan/bayi — hangisinin hangisi olduğu ERP kurulumunuza göre değişir). '
-                'Hangi fiyatı karşılaştırmak istediğinizi burada seçersiniz.',
-                style: TextStyle(fontSize: 11, color: Colors.grey),
-              ),
-            ),
-          ]),
-        );
+        return 'Eşik (Ayarlar): Fiyat Kademesi ${s.priceIndex ?? 1} · Min. Kâr Marjı %${(s.minProfitMargin ?? 20).toStringAsFixed(0)}';
       case NativeNotificationType.overdueAccounts:
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-          child: Row(children: [
-            field(TextField(
-              controller: _currentCodeCtrl,
-              decoration: const InputDecoration(labelText: 'Cari Kodu (boş=tümü)', isDense: true, border: OutlineInputBorder()),
-            )),
-            FilledButton(onPressed: _load, child: const Text('Uygula')),
-          ]),
-        );
+        return (s.currentCode == null || s.currentCode!.isEmpty)
+            ? 'Eşik (Ayarlar): Tüm cariler'
+            : 'Eşik (Ayarlar): Cari Kodu ${s.currentCode}';
       case NativeNotificationType.unknown:
-        return const SizedBox.shrink();
+        return '';
     }
   }
 }
 
 class _RowCard extends StatelessWidget {
   final Map<String, dynamic> row;
+  final Severity? severity;
   final VoidCallback? onTap;
   final bool isSeen;
-  const _RowCard({required this.row, this.onTap, this.isSeen = false});
+  const _RowCard({required this.row, this.severity, this.onTap, this.isSeen = false});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final entries = row.entries.toList();
+    final sevColor = severity?.color;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
         color: isSeen ? cs.surfaceContainerLowest : cs.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cs.outlineVariant),
+        border: Border.all(color: sevColor?.withOpacity(isSeen ? 0.35 : 0.6) ?? cs.outlineVariant),
+        boxShadow: sevColor == null || isSeen
+            ? null
+            : [BoxShadow(color: sevColor.withOpacity(0.15), blurRadius: 6, offset: const Offset(0, 2))],
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (sevColor != null)
+        Container(
+          width: 4,
+          height: 40,
+          margin: const EdgeInsets.only(right: 10, top: 2),
+          decoration: BoxDecoration(color: sevColor, borderRadius: BorderRadius.circular(2)),
+        ),
       if (isSeen) ...[
         Icon(Icons.check_circle, size: 16, color: Colors.green.shade600),
         const SizedBox(width: 8),
       ],
       Expanded(
-      child: Wrap(
-        spacing: 16,
-        runSpacing: 6,
-        children: [
-          for (final e in entries)
-            SizedBox(
-              width: 160,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.key, style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant)),
-                Text(e.value?.toString() ?? '-',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                    overflow: TextOverflow.ellipsis),
-              ]),
-            ),
-        ],
-      )),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (severity != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              Container(width: 7, height: 7, decoration: BoxDecoration(color: sevColor, shape: BoxShape.circle)),
+              const SizedBox(width: 5),
+              Text(severity!.label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: sevColor)),
+            ]),
+          ),
+        Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          children: [
+            for (final e in entries)
+              SizedBox(
+                width: 160,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(e.key, style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant)),
+                  Text(e.value?.toString() ?? '-',
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis),
+                ]),
+              ),
+          ],
+        ),
+      ])),
       if (onTap != null) ...[
         const SizedBox(width: 6),
         Icon(Icons.chevron_right, size: 18, color: cs.onSurfaceVariant),

@@ -1,6 +1,14 @@
-# SM Guard — hassas dosyalar
+# SMSuit EWP — hassas dosyalar
 # SharedPreferences dosyaları (cihaz anahtarları, token cache) — repo'ya girmesin
 *.prefs
+
+# NotificationBridge — bağlantı dizesi/API anahtarı ASLA burada olmamalı
+# (env variable kullanılır, bkz. backend_handoff/notification_bridge/README.md)
+# — yine de birisi yanlışlıkla yerel bir appsettings.*.json oluşturursa git'e girmesin.
+backend_handoff/notification_bridge/appsettings.*.json
+!backend_handoff/notification_bridge/appsettings.json
+backend_handoff/notification_bridge/bin/
+backend_handoff/notification_bridge/obj/
 
 # Miscellaneous
 *.class

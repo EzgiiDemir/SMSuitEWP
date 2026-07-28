@@ -50,7 +50,7 @@ class PdfExportService {
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     final dateSuffix = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
     final safeTitle = title.replaceAll(RegExp(r'[^A-Za-z0-9ığüşöçİĞÜŞÖÇ]'), '');
-    final filename = 'SMGuard_${firm.isEmpty ? "Firma" : firm}_${safeTitle}_$dateSuffix.pdf';
+    final filename = 'SMSuitEWP_${firm.isEmpty ? "Firma" : firm}_${safeTitle}_$dateSuffix.pdf';
 
     // Kolonlar: tüm satırlarda görülen anahtarların BİRLEŞİMİ, ilk satırın
     // sırasıyla başlayarak — makul bir genişlik için en fazla 6 kolon.
@@ -70,7 +70,7 @@ class PdfExportService {
       header: (ctx) {
         if (ctx.pageNumber > 1) return pw.SizedBox();
         return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-          pw.Text('SM Guard · $firm · $title', style: pw.TextStyle(font: bold, fontSize: 16)),
+          pw.Text('SMSuit EWP · $firm · $title', style: pw.TextStyle(font: bold, fontSize: 16)),
           pw.SizedBox(height: 4),
           pw.Text('Oluşturulma: $dateStr  |  Toplam ${rows.length} kayıt',
               style: pw.TextStyle(font: regular, fontSize: 9, color: PdfColors.grey700)),

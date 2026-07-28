@@ -3,6 +3,12 @@
 // /api/NotificationReport/* uçlarının 4 tipi için tipli modeller — sunucu
 // alan adları (code, mevcutStok, sellingPriceCurrencySymbol, ...) doğrudan
 // kullanıcıya gösterilmez, toRow() Türkçe etiketler üretir.
+//
+// Şiddet (kritik/uyarı/dikkat) sınıflandırması: sunucuda (NOTIFICATION_TYPES
+// tablosu, 214 üzerinde doğrulandı) renk/eşik bilgisi TUTULMUYOR — bu yüzden
+// tamamen istemci tarafında, sabit kurallarla hesaplanır (severity getter'ları).
+
+enum Severity { critical, warning, caution }
 
 class LowStockRow {
   final String code;
@@ -24,6 +30,10 @@ class LowStockRow {
         'Ürün Adı': name,
         'Mevcut Stok': currentStock.toStringAsFixed(2),
       };
+
+  /// Negatif stok = kritik, eşiğin altında (ama negatif değil) = uyarı —
+  /// dbo.usp_GetLowStockProducts'taki CRITICAL/WARNING mantığıyla aynı.
+  Severity get severity => currentStock < 0 ? Severity.critical : Severity.warning;
 }
 
 class BelowCostRow {
@@ -55,6 +65,16 @@ class BelowCostRow {
       );
 
   double get lossPerUnit => cost - convertedPrice;
+
+  /// Birim zararın maliyete oranı — %20 ve üzeri kritik, %5 ve üzeri uyarı,
+  /// altı dikkat.
+  double get lossPercent => cost != 0 ? (lossPerUnit / cost) * 100 : 0;
+
+  Severity get severity {
+    if (lossPercent >= 20) return Severity.critical;
+    if (lossPercent >= 5) return Severity.warning;
+    return Severity.caution;
+  }
 
   Map<String, dynamic> toRow() => {
         'Ürün Kodu': code,
@@ -109,6 +129,14 @@ class BelowProfitMarginRow {
         'KDV Hariç Fiyat': '${noVatPrice.toStringAsFixed(2)} $sellingPriceCurrencySymbol',
         'Kâr Marjı': '%${profitPercent.toStringAsFixed(1)}',
       };
+
+  /// Zararına satış (marj negatif) = kritik; eşiğin yarısının altında =
+  /// uyarı; eşiğin altında ama yarısından fazlası = dikkat.
+  Severity severity(double minMargin) {
+    if (profitPercent < 0) return Severity.critical;
+    if (profitPercent < minMargin / 2) return Severity.warning;
+    return Severity.caution;
+  }
 }
 
 class OverdueAccountRow {
@@ -147,4 +175,15 @@ class OverdueAccountRow {
         'Vadesi Geçen Evrak Sayısı': overdueVoucherCount.toString(),
         'Toplam Gecikmiş Tutar': overdueTotalAmount.toStringAsFixed(2),
       };
+
+  /// Sabit bir TL eşiği ERP kurulumundan kurulumuna anlamsız olacağından,
+  /// bu listedeki EN YÜKSEK gecikmiş tutara ORANLA hesaplanır: %60 ve üzeri
+  /// kritik, %25 ve üzeri uyarı, altı dikkat.
+  Severity severity(double maxAmountInList) {
+    if (maxAmountInList <= 0) return Severity.caution;
+    final ratio = overdueTotalAmount / maxAmountInList;
+    if (ratio >= 0.6) return Severity.critical;
+    if (ratio >= 0.25) return Severity.warning;
+    return Severity.caution;
+  }
 }

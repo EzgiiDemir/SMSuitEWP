@@ -20,13 +20,10 @@
 // Mobil uygulama SQL Server'ı hiç görmez. SM Mobile API'ye hiç
 // ulaşılamazsa OfflineSessionCache devreye girer.
 
+import '../../core/ewp_settings.dart';
 import '../../core/offline_session_cache.dart';
 import '../../core/session.dart';
 import '../../core/sm_mobile_client.dart';
-
-/// Query'deki "server şifresi" — kullanıcıya özgü DEĞİLDİR, sabittir
-/// (Swagger UI üzerinden doğrulanan gerçek değer).
-const _serverPassword = 'Password1';
 
 class AuthResult {
   final bool success;
@@ -52,7 +49,7 @@ class AuthService {
     try {
       final res = await SmMobileClient.instance.post(
         '/api/Login',
-        queryParameters: {'password': _serverPassword},
+        queryParameters: {'password': EwpSettings.smMobileServerPassword},
         data: {'userName': code, 'password': password},
         includeFirmCode: false, // firma henüz seçilmedi
         requiresAuth: false,

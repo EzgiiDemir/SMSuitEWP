@@ -33,7 +33,7 @@ class CsvExportService {
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
     final data = <List<dynamic>>[
-      ['SM Guard', title],
+      ['SMSuit EWP', title],
       ['Firma', firmName],
       if (filterSummary != null && filterSummary.isNotEmpty) ['Filtre', filterSummary],
       ['Oluşturulma', dateStr],
@@ -50,7 +50,7 @@ class CsvExportService {
     final firm = firmName.replaceAll(RegExp(r'^SMSUIT_', caseSensitive: false), '').trim();
     final dateSuffix = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
     final safeTitle = title.replaceAll(RegExp(r'[^A-Za-z0-9ığüşöçİĞÜŞÖÇ]'), '');
-    final filename = 'SMGuard_${firm.isEmpty ? "Firma" : firm}_${safeTitle}_$dateSuffix.csv';
+    final filename = 'SMSuitEWP_${firm.isEmpty ? "Firma" : firm}_${safeTitle}_$dateSuffix.csv';
 
     await FilePicker.platform.saveFile(
       dialogTitle: 'Excel (CSV) Olarak Kaydet',

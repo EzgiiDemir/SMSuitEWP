@@ -4,6 +4,13 @@
 // sisteminin 4 tipinin eşiklerini (GET/PUT /api/NotificationSettings) yönetir.
 // EWP'nin "Uyarı Eşikleri" bölümünden AYRIDIR (o, native'in kapsamadığı 7
 // kategori için hâlâ geçerlidir).
+//
+// ÖNEMLİ: PUT /api/NotificationSettings/{id} şu anda sunucuda (192.168.128.195)
+// IIS/WebDAV seviyesinde ENGELLİ (405 — canlı doğrulandı, ASP.NET Core
+// uygulamasına hiç ulaşmıyor). Bu ekran o yüzden kaydetme başarısız olunca
+// SESSİZCE "kaydedildi gibi" görünmez: değişiklik sunucu gerçeğine geri
+// alınır (_load()) ve kalıcı bir uyarı gösterilir — aksi halde kullanıcı
+// "değiştirdim ama tutmuyor" diye şaşırır (yaşanan gerçek şikayet buydu).
 
 import 'package:flutter/material.dart';
 import 'native_notification_model.dart';
@@ -21,6 +28,11 @@ class _NativeNotificationSettingsSectionState extends State<NativeNotificationSe
   bool _loading = true;
   String? _error;
   final Set<int> _saving = {};
+  // Kaydetme başarısız olup sunucu gerçeğine geri dönüldüğünde artırılır —
+  // _SettingCard'ların Key'ine girer, böylece TextFormField'lar (kendi
+  // initialValue'larını normalde tekrar OKUMAZ) ZORLA yeniden oluşturulup
+  // gerçek değeri gösterir.
+  int _reloadVersion = 0;
 
   @override
   void initState() {
@@ -32,7 +44,7 @@ class _NativeNotificationSettingsSectionState extends State<NativeNotificationSe
     setState(() { _loading = true; _error = null; });
     try {
       final s = await NativeNotificationService.getSettings();
-      if (mounted) setState(() { _settings = s; _loading = false; });
+      if (mounted) setState(() { _settings = s; _loading = false; _reloadVersion++; });
     } catch (e) {
       if (mounted) setState(() { _error = 'Ayarlar alınamadı: $e'; _loading = false; });
     }
@@ -41,14 +53,39 @@ class _NativeNotificationSettingsSectionState extends State<NativeNotificationSe
   Future<void> _saveOne(NativeNotificationSetting s) async {
     setState(() => _saving.add(s.id));
     final ok = await NativeNotificationService.updateSetting(s);
-    if (mounted) {
-      setState(() => _saving.remove(s.id));
+    if (!mounted) return;
+    setState(() => _saving.remove(s.id));
+    if (ok) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(ok ? '${nativeTypeLabel(s.type)} kaydedildi.' : 'Kaydedilemedi — sunucuya ulaşılamadı.'),
-        backgroundColor: ok ? Colors.green.shade700 : Colors.red.shade700,
+        content: Text('${nativeTypeLabel(s.type)} kaydedildi.'),
+        backgroundColor: Colors.green.shade700,
         behavior: SnackBarBehavior.floating,
       ));
+      return;
     }
+    // Kaydetme başarısız — ekranda "değişmiş gibi" duran yanlış değeri
+    // TUTMA, sunucudaki gerçek değeri geri getir ve neden başarısız
+    // olduğunu AÇIKÇA anlat (bu geçici bir ağ hatası değil, tekrar
+    // denemekle düzelmez — sunucu tarafı IIS/WebDAV engeli).
+    await _load();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        icon: const Icon(Icons.cloud_off, color: Colors.red),
+        title: const Text('Kaydedilemedi'),
+        content: Text(
+          '${nativeTypeLabel(s.type)} ayarındaki değişiklik sunucuya kaydedilemedi. '
+          'Sunucu bu tür güncellemeleri (HTTP PUT) şu anda reddediyor — bu geçici bir '
+          'ağ sorunu DEĞİL, tekrar denemek sonucu değiştirmez. Ekrandaki değer, '
+          'sunucudaki GERÇEK (değişmemiş) değere geri alındı.\n\n'
+          'Bu, IT/backend ekibinin sunucu tarafında düzeltmesi gereken bir yapılandırma sorunudur.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Anladım')),
+        ],
+      ),
+    );
   }
 
   void _update(int index, NativeNotificationSetting updated) {
@@ -79,6 +116,7 @@ class _NativeNotificationSettingsSectionState extends State<NativeNotificationSe
       children: [
         for (var i = 0; i < _settings.length; i++) ...[
           _SettingCard(
+            key: ValueKey('${_settings[i].id}_$_reloadVersion'),
             setting: _settings[i],
             saving: _saving.contains(_settings[i].id),
             onChanged: (updated) => _update(i, updated),
@@ -98,6 +136,7 @@ class _SettingCard extends StatelessWidget {
   final VoidCallback onSave;
 
   const _SettingCard({
+    super.key,
     required this.setting,
     required this.saving,
     required this.onChanged,

@@ -60,6 +60,19 @@ extension InventoryDateRangeX on InventoryDateRange {
   }
 }
 
+enum _SortMode { defaultOrder, nameAsc, nameDesc, riskDesc, dateDesc, dateAsc }
+
+extension on _SortMode {
+  String get label => switch (this) {
+        _SortMode.defaultOrder => 'Varsayılan Sıra',
+        _SortMode.nameAsc => 'A - Z',
+        _SortMode.nameDesc => 'Z - A',
+        _SortMode.riskDesc => 'Riskliden Risksize',
+        _SortMode.dateDesc => 'Yeniden Eskiye',
+        _SortMode.dateAsc => 'Eskiden Yeniye',
+      };
+}
+
 class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
   late ExtraReportType _type;
   List<InventoryDifference> _invDiffRows = [];
@@ -70,10 +83,10 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
 
   final _searchCtrl = TextEditingController();
   String _search = '';
-  final _cariCodeCtrl = TextEditingController();
   DateTime? _startDate;
   DateTime? _endDate;
   InventoryDateRange _dateRange = InventoryDateRange.all;
+  _SortMode _sortMode = _SortMode.defaultOrder;
 
   // "Görüldü" işareti satırı listeden kaldırmaz (bkz. row_detail_sheet.dart)
   // ama isteyen "Sadece Görülmeyenler" ile listeyi daraltabilir.
@@ -90,16 +103,62 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
   @override
   void dispose() {
     _searchCtrl.dispose();
-    _cariCodeCtrl.dispose();
     super.dispose();
   }
 
-  List<InventoryDifference> get _invDiffFilteredByDate =>
-      _dateRange == InventoryDateRange.all ? _invDiffRows : _invDiffRows.where((d) => _dateRange.matches(d.countDate)).toList();
+  List<InventoryDifference> get _invDiffFilteredByDate {
+    var rows = _dateRange == InventoryDateRange.all
+        ? _invDiffRows
+        : _invDiffRows.where((d) => _dateRange.matches(d.countDate)).toList();
+    switch (_sortMode) {
+      case _SortMode.defaultOrder:
+        break;
+      case _SortMode.nameAsc:
+        rows = [...rows]..sort((a, b) => a.productName.compareTo(b.productName));
+        break;
+      case _SortMode.nameDesc:
+        rows = [...rows]..sort((a, b) => b.productName.compareTo(a.productName));
+        break;
+      case _SortMode.riskDesc:
+        rows = [...rows]..sort((a, b) => b.effectiveDifference.abs().compareTo(a.effectiveDifference.abs()));
+        break;
+      case _SortMode.dateDesc:
+        rows = [...rows]..sort((a, b) => (b.countDate ?? DateTime(1900)).compareTo(a.countDate ?? DateTime(1900)));
+        break;
+      case _SortMode.dateAsc:
+        rows = [...rows]..sort((a, b) => (a.countDate ?? DateTime(1900)).compareTo(b.countDate ?? DateTime(1900)));
+        break;
+    }
+    return rows;
+  }
+
+  List<UnpaidVoucher> get _vouchersSorted {
+    var rows = _voucherRows;
+    switch (_sortMode) {
+      case _SortMode.defaultOrder:
+        break;
+      case _SortMode.nameAsc:
+        rows = [...rows]..sort((a, b) => a.currentExplanation.compareTo(b.currentExplanation));
+        break;
+      case _SortMode.nameDesc:
+        rows = [...rows]..sort((a, b) => b.currentExplanation.compareTo(a.currentExplanation));
+        break;
+      case _SortMode.riskDesc:
+        rows = [...rows]..sort((a, b) => b.remainderAmount.abs().compareTo(a.remainderAmount.abs()));
+        break;
+      case _SortMode.dateDesc:
+        rows = [...rows]..sort((a, b) => (b.issueDate ?? DateTime(1900)).compareTo(a.issueDate ?? DateTime(1900)));
+        break;
+      case _SortMode.dateAsc:
+        rows = [...rows]..sort((a, b) => (a.issueDate ?? DateTime(1900)).compareTo(b.issueDate ?? DateTime(1900)));
+        break;
+    }
+    return rows;
+  }
 
   List<Map<String, dynamic>> get _rowsAsMaps => switch (_type) {
         ExtraReportType.inventoryDiff => _invDiffFilteredByDate.map((e) => e.toRow()).toList(),
-        ExtraReportType.unpaidVouchers => _voucherRows.map((e) => e.toRow()).toList(),
+        ExtraReportType.unpaidVouchers => _vouchersSorted.map((e) => e.toRow()).toList(),
       };
 
   /// _openRowDetail'daki anahtar mantığıyla BİREBİR aynı olmalı.
@@ -139,7 +198,6 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
           _voucherRows = await ExtraReportsService.getUnpaidVouchers(
             startDate: _startDate,
             endDate: _endDate,
-            searchQuery: _cariCodeCtrl.text.trim().isEmpty ? null : _cariCodeCtrl.text.trim(),
           );
           break;
       }
@@ -174,8 +232,8 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
       final e = _endDate != null ? _fmtDate(_endDate!) : 'varsayılan';
       parts.add('Tarih: $s – $e');
     }
-    if (_cariCodeCtrl.text.trim().isNotEmpty) parts.add('Ara: "${_cariCodeCtrl.text.trim()}"');
-    if (_search.trim().isNotEmpty) parts.add('Sonuç İçi Arama: "${_search.trim()}"');
+    if (_sortMode != _SortMode.defaultOrder) parts.add('Sıralama: ${_sortMode.label}');
+    if (_search.trim().isNotEmpty) parts.add('Arama: "${_search.trim()}"');
     return parts.isEmpty ? 'Yok' : parts.join(', ');
   }
 
@@ -322,24 +380,6 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
                 ),
             ]),
           ),
-        if (_type == ExtraReportType.unpaidVouchers)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _cariCodeCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Ara (boş=tümü)',
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(onPressed: _load, child: const Text('Uygula')),
-            ]),
-          ),
         if (!_loading && _error == null && _rowsAsMaps.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
@@ -373,6 +413,29 @@ class _ExtraReportsScreenState extends State<ExtraReportsScreen> {
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
+          ),
+        if (!_loading && _error == null && _rowsAsMaps.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: Row(children: [
+              Icon(Icons.sort, size: 16, color: cs.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<_SortMode>(
+                    isExpanded: true,
+                    isDense: true,
+                    value: _sortMode,
+                    style: TextStyle(fontSize: 12, color: cs.onSurface),
+                    items: [
+                      for (final s in _SortMode.values)
+                        DropdownMenuItem(value: s, child: Text(s.label)),
+                    ],
+                    onChanged: (v) { if (v != null) setState(() => _sortMode = v); },
+                  ),
+                ),
+              ),
+            ]),
           ),
         Expanded(
           child: _loading

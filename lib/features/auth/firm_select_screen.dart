@@ -4,6 +4,7 @@ import '../../core/responsive.dart';
 import '../../core/session.dart';
 import '../../core/storage_service.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../notifications/native_notification_service.dart';
 
 class FirmSelectScreen extends StatelessWidget {
   final List<Map<String, dynamic>> firms;
@@ -45,6 +46,12 @@ class FirmSelectScreen extends StatelessWidget {
     Session.selectedFirmExplanation = firm['explanation']?.toString() ??
         name.replaceAll(RegExp(r'^SMSUIT_', caseSensitive: false), '');
     await StorageService.saveSession();
+
+    // Arka plandaki saatlik bildirim taramasının hangi firmayı kontrol
+    // edeceğini sunucuya bildirir (bkz. NativeNotificationService.syncSession).
+    // Sonucu beklemeden devam edilir — başarısız olsa da (şu an sunucu
+    // tarafı PUT engeli nedeniyle olası) kullanıcı akışını bloklamaz.
+    NativeNotificationService.syncSession();
 
     if (context.mounted) {
       Navigator.of(context).pushReplacement(

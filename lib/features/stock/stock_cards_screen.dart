@@ -11,28 +11,27 @@ import '../../core/insight_engine.dart';
 import '../../core/insight_panel.dart';
 import '../../core/pdf_export_service.dart';
 import '../../core/responsive.dart';
+import '../../core/seen_store.dart';
 import '../../core/session.dart';
 import 'stock_card_model.dart';
 import 'stock_service.dart';
 
+const _seenNamespace = 'stockCards';
+
 /// StockCard'ta zaten hesaplanan durumlardan türetilen, ayırt edilebilir
-/// filtreler. SKT durumu ayrı bir sekme değildir, "Sadece Sorunlu"
-/// birleşik filtresine dahildir (bkz. matches) ve ürün detayında/kartında
-/// gösterilmeye devam eder.
-enum StockStatusFilter { all, anyProblem, negative, belowMin, aboveMax }
+/// filtreler — "Sadece Sorunlu" birleşik filtresi kaldırıldı, granüler
+/// (Negatif/Min. Altı/Maks. Üstü) filtreler tek başlarına yeterli.
+enum StockStatusFilter { all, negative, belowMin, aboveMax }
 
 extension on StockStatusFilter {
   String get label => switch (this) {
         StockStatusFilter.all => 'Tümü',
-        StockStatusFilter.anyProblem => 'Sadece Sorunlu',
         StockStatusFilter.negative => 'Negatif Stok',
         StockStatusFilter.belowMin => 'Min. Altı',
         StockStatusFilter.aboveMax => 'Maks. Üstü',
       };
   bool matches(StockCard c) => switch (this) {
         StockStatusFilter.all => true,
-        StockStatusFilter.anyProblem =>
-          c.isNegative || c.isBelowMin || c.isAboveMax || c.isExpired || c.isExpiringSoon,
         StockStatusFilter.negative => c.isNegative,
         StockStatusFilter.belowMin => c.isBelowMin,
         StockStatusFilter.aboveMax => c.isAboveMax,
@@ -76,6 +75,18 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
   StockStatusFilter _statusFilter = StockStatusFilter.all;
   StockSort _sort = StockSort.nameAsc;
 
+  // "Görüldü" işareti listeden kaldırmaz, isteyen "Sadece Görülmeyenler" ile
+  // daraltabilir (bkz. seen_store.dart) — detay panelindeki toggle ile işaretlenir.
+  Set<String> _seenKeys = {};
+  bool _onlyUnseen = false;
+
+  Future<void> _loadSeenKeys() async {
+    final keys = await SeenStore.getAll(_seenNamespace);
+    if (mounted) setState(() => _seenKeys = keys);
+  }
+
+  String _seenKeyFor(StockCard c) => c.code.isNotEmpty ? c.code : c.barcode;
+
   // Durum filtreleri tüm ürün listesini taramalıdır, sadece o an yüklenmiş
   // sayfayı değil (bkz. Cari Kartlar'daki aynı desen).
   List<StockCard>? _allCardsScanned;
@@ -89,6 +100,7 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
     CurrencyService.instance.ensureLoaded().then((_) { if (mounted) setState(() {}); });
     _load();
     _scanAll();
+    _loadSeenKeys();
   }
 
   @override
@@ -176,6 +188,7 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
     final source = needsFullScan ? (_allCardsScanned ?? const <StockCard>[]) : _cards;
     final result = source.where((c) {
       if (!_statusFilter.matches(c)) return false;
+      if (_onlyUnseen && _seenKeys.contains(_seenKeyFor(c))) return false;
       if (_search.trim().isNotEmpty) {
         final q = _search.trim().toLowerCase();
         if (!c.name.toLowerCase().contains(q) &&
@@ -290,6 +303,15 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
                     ),
                     const SizedBox(width: 6),
                   ],
+                  FilterChip(
+                    avatar: Icon(_onlyUnseen ? Icons.visibility_off : Icons.visibility_off_outlined, size: 14),
+                    label: const Text('Sadece Görülmeyenler'),
+                    selected: _onlyUnseen,
+                    onSelected: (v) => setState(() => _onlyUnseen = v),
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: const TextStyle(fontSize: 11.5),
+                    showCheckmark: false,
+                  ),
                 ]),
               ),
               const SizedBox(height: 8),
@@ -356,6 +378,7 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
                                   }
                                   return _StockTile(
                                     card: filtered[idx],
+                                    isSeen: _seenKeys.contains(_seenKeyFor(filtered[idx])),
                                     onTap: () => _showDetail(context, filtered[idx]),
                                   );
                                 },
@@ -375,8 +398,8 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
       // Geniş ekranlarda (web/masaüstü) sayfa genişliğinde bir alt panel
       // yerine makul genişlikte, ortalanmış bir panel gösterilir.
       constraints: const BoxConstraints(maxWidth: 480),
-      builder: (_) => _StockDetailSheet(card: c),
-    );
+      builder: (_) => _StockDetailSheet(card: c, seenKey: _seenKeyFor(c)),
+    ).then((_) => _loadSeenKeys());
   }
 
   Widget _buildError(ColorScheme cs) {
@@ -402,7 +425,8 @@ class _StockCardsScreenState extends State<StockCardsScreen> {
 class _StockTile extends StatelessWidget {
   final StockCard card;
   final VoidCallback onTap;
-  const _StockTile({required this.card, required this.onTap});
+  final bool isSeen;
+  const _StockTile({required this.card, required this.onTap, this.isSeen = false});
 
   @override
   Widget build(BuildContext context) {
@@ -425,7 +449,7 @@ class _StockTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: cs.surface,
+          color: isSeen ? cs.surfaceContainerLowest : cs.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
               color: problemColor?.withOpacity(0.4) ?? cs.outlineVariant),
@@ -439,6 +463,10 @@ class _StockTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
+          if (isSeen) ...[
+            Icon(Icons.check_circle, size: 16, color: Colors.green.shade600),
+            const SizedBox(width: 8),
+          ],
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(card.name,
@@ -503,9 +531,37 @@ class _StockTile extends StatelessWidget {
 
 /// Ürüne dokununca detay + "sorun ne" açıklaması gösterir. Ayrı bir detay
 /// API'si yok, listede zaten bilinen alanlar kullanılır.
-class _StockDetailSheet extends StatelessWidget {
+class _StockDetailSheet extends StatefulWidget {
   final StockCard card;
-  const _StockDetailSheet({required this.card});
+  final String seenKey;
+  const _StockDetailSheet({required this.card, required this.seenKey});
+
+  @override
+  State<_StockDetailSheet> createState() => _StockDetailSheetState();
+}
+
+class _StockDetailSheetState extends State<_StockDetailSheet> {
+  bool _seen = false;
+  bool _loadingSeen = true;
+
+  StockCard get card => widget.card;
+
+  @override
+  void initState() {
+    super.initState();
+    SeenStore.isSeen(_seenNamespace, widget.seenKey).then((v) {
+      if (mounted) setState(() { _seen = v; _loadingSeen = false; });
+    });
+  }
+
+  Future<void> _toggleSeen() async {
+    setState(() => _seen = !_seen);
+    if (_seen) {
+      await SeenStore.markSeen(_seenNamespace, widget.seenKey);
+    } else {
+      await SeenStore.markUnseen(_seenNamespace, widget.seenKey);
+    }
+  }
 
   String? get _problemExplanation {
     if (card.isNegative) return 'Stok eksiye düşmüş — sistemde ${card.quantity.toStringAsFixed(2)} adet görünüyor. Muhtemelen fiili sayımdan önce satış/çıkış işlenmiş.';
@@ -526,7 +582,23 @@ class _StockDetailSheet extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(card.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          Row(children: [
+            Expanded(
+              child: Text(card.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            ),
+            if (!_loadingSeen)
+              FilterChip(
+                avatar: Icon(_seen ? Icons.check_circle : Icons.check_circle_outline,
+                    size: 16, color: _seen ? Colors.white : cs.primary),
+                label: Text(_seen ? 'Görüldü' : 'Görüldü İşaretle',
+                    style: TextStyle(fontSize: 11, color: _seen ? Colors.white : null)),
+                selected: _seen,
+                onSelected: (_) => _toggleSeen(),
+                selectedColor: Colors.green.shade600,
+                showCheckmark: false,
+                visualDensity: VisualDensity.compact,
+              ),
+          ]),
           const SizedBox(height: 4),
           Text('${card.barcode.isNotEmpty ? "Barkod: ${card.barcode}" : ""}${card.code.isNotEmpty ? " · Kod: ${card.code}" : ""}',
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
@@ -560,12 +632,17 @@ class _StockDetailSheet extends StatelessWidget {
           if (card.cost > 0)
             _row('Kâr Marjı', '%${card.marginPercent.toStringAsFixed(1)}${card.marginIsApproximate ? " (yaklaşık)" : ""}'),
           if (card.expDate != null && card.expDate!.year > 1901) _row('Son Kullanma Tarihi', _fmtDate(card.expDate!)),
-          if (CurrencyService.instance.rateDate != null || CurrencyService.instance.isUsingExternalRate)
+          if (CurrencyService.instance.rateDate != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(
                 'Kur kaynağı: ${CurrencyService.instance.rateSourceLabel} — TL karşılıkları bu kura göre hesaplanmıştır.',
-                style: const TextStyle(fontSize: 10.5, color: Colors.grey, fontStyle: FontStyle.italic),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: CurrencyService.instance.isRateStale ? Colors.orange.shade800 : Colors.grey,
+                  fontStyle: FontStyle.italic,
+                  fontWeight: CurrencyService.instance.isRateStale ? FontWeight.w600 : FontWeight.normal,
+                ),
               ),
             ),
         ]),

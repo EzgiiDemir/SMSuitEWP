@@ -43,7 +43,7 @@ class SMSuitEWPApp extends StatelessWidget {
     return ValueListenableBuilder<Locale>(
       valueListenable: appLocale,
       builder: (context, locale, _) => MaterialApp(
-        title: 'SM Guard',
+        title: 'SMSuit EWP',
         debugShowCheckedModeBanner: false,
         theme: _buildTheme(Brightness.light),
         darkTheme: _buildTheme(Brightness.dark),

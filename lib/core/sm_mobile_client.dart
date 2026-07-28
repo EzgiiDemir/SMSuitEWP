@@ -133,10 +133,16 @@ class SmMobileClient {
     var res = await attempt(token);
     if (res.statusCode == 401) {
       if (usingRealSession) {
-        // Gerçek kullanıcı JWT'si reddedildi — SESSİZCE paylaşılan
-        // servis-hesabına DÜŞÜLMEZ (bu, kullanıcının kimliği kendi
-        // bilgisi olmadan değişmesi demek olurdu). Oturum temizlenir,
-        // çağıran taraf giriş ekranına yönlendirmek üzere yakalar.
+        // Gerçek kullanıcı JWT'si reddedildi — önce sunucunun
+        // /api/Login/RefreshAccessToken uç noktasıyla YENİDEN giriş
+        // istemeden tazelemeyi dene. Başarısız olursa (refresh token da
+        // geçersizse) oturum temizlenir, çağıran taraf giriş ekranına
+        // yönlendirmek üzere SessionExpiredException'ı yakalar.
+        final refreshed = await _tryRefreshUserToken();
+        if (refreshed != null) {
+          res = await attempt(refreshed);
+          if (res.statusCode != 401) return res;
+        }
         Session.clear();
         throw const SessionExpiredException();
       }
@@ -145,6 +151,30 @@ class SmMobileClient {
       res = await attempt(token);
     }
     return res;
+  }
+
+  /// POST /api/Login/RefreshAccessToken — mevcut (süresi dolmuş/dolmak
+  /// üzere olan) JWT'yi, kullanıcıya yeniden şifre sordurmadan yeni bir
+  /// 31 günlük JWT ile değiştirir. Başarısız olursa null döner; çağıran
+  /// taraf normal 401/SessionExpired akışına düşer.
+  Future<String?> _tryRefreshUserToken() async {
+    final current = Session.token;
+    if (current == null || current.isEmpty) return null;
+    try {
+      final dio = _buildDio();
+      final res = await dio.post(
+        '/api/Login/RefreshAccessToken',
+        data: {'accessToken': current},
+        options: Options(contentType: Headers.jsonContentType),
+      );
+      if (res.statusCode != 200 || res.data is! Map) return null;
+      final newToken = (res.data as Map)['token']?.toString();
+      if (newToken == null || newToken.isEmpty) return null;
+      Session.token = newToken;
+      return newToken;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Response<T>> get<T>(String path,

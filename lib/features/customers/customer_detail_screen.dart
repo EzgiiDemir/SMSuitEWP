@@ -14,9 +14,12 @@ import '../../core/insight_engine.dart';
 import '../../core/insight_panel.dart';
 import '../../core/pdf_export_service.dart';
 import '../../core/responsive.dart';
+import '../../core/seen_store.dart';
 import '../../core/session.dart';
 import 'customer_card_model.dart';
 import 'customer_service.dart';
+
+const _seenNamespace = 'customerCards';
 
 class CustomerDetailScreen extends StatefulWidget {
   final CustomerCard card;
@@ -40,11 +43,26 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   DateTime? _startDate;
   DateTime? _endDate;
 
+  bool _seen = false;
+  bool _loadingSeen = true;
+
   @override
   void initState() {
     super.initState();
     _load();
     _loadDueCheck();
+    SeenStore.isSeen(_seenNamespace, widget.card.code).then((v) {
+      if (mounted) setState(() { _seen = v; _loadingSeen = false; });
+    });
+  }
+
+  Future<void> _toggleSeen() async {
+    setState(() => _seen = !_seen);
+    if (_seen) {
+      await SeenStore.markSeen(_seenNamespace, widget.card.code);
+    } else {
+      await SeenStore.markUnseen(_seenNamespace, widget.card.code);
+    }
   }
 
   Future<void> _load() async {
@@ -134,6 +152,24 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
       body: ResponsiveCenter(child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          if (!_loadingSeen)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FilterChip(
+                  avatar: Icon(_seen ? Icons.check_circle : Icons.check_circle_outline,
+                      size: 16, color: _seen ? Colors.white : cs.primary),
+                  label: Text(_seen ? 'Görüldü' : 'Görüldü İşaretle',
+                      style: TextStyle(fontSize: 11, color: _seen ? Colors.white : null)),
+                  selected: _seen,
+                  onSelected: (_) => _toggleSeen(),
+                  selectedColor: Colors.green.shade600,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            ),
           _InfoCard(card: c),
           if (!_dueCheckLoading && _dueCheck != null) ...[
             const SizedBox(height: 12),

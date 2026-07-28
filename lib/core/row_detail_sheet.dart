@@ -17,6 +17,10 @@ class RowDetailSheet extends StatefulWidget {
   /// null verilirse "Görüldü" butonu hiç gösterilmez (namespace bilinmiyorsa).
   final String? seenNamespace;
   final String? seenKey;
+  /// İkincil aksiyon (ör. "Cari Kartını Aç") — ikisi de verilmezse hiçbir
+  /// buton gösterilmez.
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
 
   const RowDetailSheet({
     super.key,
@@ -25,6 +29,8 @@ class RowDetailSheet extends StatefulWidget {
     required this.row,
     this.seenNamespace,
     this.seenKey,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
   });
 
   @override
@@ -96,6 +102,17 @@ class _RowDetailSheetState extends State<RowDetailSheet> {
                 Text(
                   'Bu işaret sadece bu cihazda tutulur; kaydı listeden kaldırmaz, kimin işaretlediği kaydedilmez.',
                   style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant, fontStyle: FontStyle.italic),
+                ),
+              ],
+              if (widget.secondaryActionLabel != null && widget.onSecondaryAction != null) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    widget.onSecondaryAction!();
+                  },
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(widget.secondaryActionLabel!),
                 ),
               ],
               const SizedBox(height: 12),

@@ -19,6 +19,7 @@ import '../../core/storage_service.dart';
 import '../auth/login_screen.dart';
 import '../settings/settings_screen.dart';
 import '../notifications/native_notification_model.dart';
+import '../notifications/native_notification_report_models.dart';
 import '../notifications/native_notification_service.dart';
 import '../customers/customer_cards_screen.dart';
 import '../stock/stock_cards_screen.dart';
@@ -37,7 +38,6 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   bool _loading = true;
-  DateTime? _lastRefresh;
 
   // ── Native bildirim sistemi — tek gerçek, canlı veri kaynağı
   // (bkz. lib/features/notifications/**).
@@ -61,6 +61,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // kategorilerle aynı kart tasarımıyla aynı gride ekleniyor.
   final Map<ExtraReportType, int> _extraCategoryCounts = {};
 
+  // ── Üst özet şeridi (Toplam Aktif / Kritik / Bugünkü Yeni) — tamamen
+  // gerçek veriden hesaplanır, uydurma sayı yok:
+  //   • Toplam Aktif = 4 native kategori + 2 extra kategorideki (Sayım
+  //     Farkı, Ödenmemiş Evraklar) satırların toplamı.
+  //   • Kritik = 4 native kategorideki satırlardan severity==critical
+  //     olanların toplamı (bkz. native_notification_report_models.dart
+  //     — DB'de resmi bir renk/eşik tablosu YOK, bu istemci tarafı sabit
+  //     kurallarla hesaplanıyor).
+  //   • Bugünkü Yeni = NOTIFICATION_LOG'dan (/api/Notifications), sentDate
+  //     bugün olan kayıtların sayısı.
+  int _totalActiveCount = 0;
+  int _criticalCount = 0;
+  int _todayNewCount = 0;
+
   @override
   void initState() {
     super.initState();
@@ -83,25 +97,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
 
       final counts = <NativeNotificationType, int>{};
+      int criticalTotal = 0;
       await Future.wait(_summaryTypes.map((t) async {
         try {
           final s = settingFor(t);
           int count;
           switch (t) {
             case NativeNotificationType.lowStock:
-              count = (await NativeNotificationService.getLowStockReport(minStokEsigi: s?.minStokEsigi ?? 0)).length;
+              final rows = await NativeNotificationService.getLowStockReport(minStokEsigi: s?.minStokEsigi ?? 0);
+              count = rows.length;
+              criticalTotal += rows.where((r) => r.severity == Severity.critical).length;
               break;
             case NativeNotificationType.belowCost:
-              count = (await NativeNotificationService.getBelowCostReport(priceIndex: s?.priceIndex ?? 1)).length;
+              final rows = await NativeNotificationService.getBelowCostReport(priceIndex: s?.priceIndex ?? 1);
+              count = rows.length;
+              criticalTotal += rows.where((r) => r.severity == Severity.critical).length;
               break;
             case NativeNotificationType.belowProfitMargin:
-              count = (await NativeNotificationService.getBelowProfitMarginReport(
+              final minMargin = s?.minProfitMargin ?? 20;
+              final rows = await NativeNotificationService.getBelowProfitMarginReport(
                 priceIndex: s?.priceIndex ?? 1,
-                minProfitMargin: s?.minProfitMargin,
-              )).length;
+                minProfitMargin: minMargin,
+              );
+              count = rows.length;
+              criticalTotal += rows.where((r) => r.severity(minMargin) == Severity.critical).length;
               break;
             case NativeNotificationType.overdueAccounts:
-              count = (await NativeNotificationService.getOverdueAccountsReport(currentCode: s?.currentCode)).length;
+              final rows = await NativeNotificationService.getOverdueAccountsReport(currentCode: s?.currentCode);
+              count = rows.length;
+              final maxAmount = rows.isEmpty ? 0.0 : rows.map((r) => r.overdueTotalAmount).reduce((a, b) => a > b ? a : b);
+              criticalTotal += rows.where((r) => r.severity(maxAmount) == Severity.critical).length;
               break;
             case NativeNotificationType.unknown:
               count = 0;
@@ -139,6 +164,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _extraCategoryCounts
             ..clear()
             ..addAll(extraCounts);
+          _criticalCount = criticalTotal;
+          _totalActiveCount = counts.values.fold(0, (a, b) => a + b) +
+              extraCounts.values.fold(0, (a, b) => a + b);
           _categoryLoading = false;
         });
       }
@@ -155,19 +183,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final results = await Future.wait([
         NativeNotificationService.getUnreadCount(),
         NativeNotificationService.getNotifications(page: 1, pageSize: 3, unreadOnly: false),
+        // "Bugünkü Yeni" için son 50 kaydı çekip sentDate'i bugün olanları
+        // sayıyoruz — sunucuda ayrı bir "bugün" uç noktası yok.
+        NativeNotificationService.getNotifications(page: 1, pageSize: 50, unreadOnly: false),
       ]);
       final count = results[0] as int;
       final page = results[1] as NativeNotificationPage;
+      final recentBatch = results[2] as NativeNotificationPage;
+      final now = DateTime.now();
+      final todayCount = recentBatch.items
+          .where((n) => n.sentDate.year == now.year && n.sentDate.month == now.month && n.sentDate.day == now.day)
+          .length;
       if (mounted) {
         setState(() {
           _nativeUnreadCount = count;
           _nativeRecent = page.items;
+          _todayNewCount = todayCount;
         });
       }
     } catch (_) {
       // Sessizce geç.
     } finally {
-      if (mounted) setState(() { _loading = false; _lastRefresh = DateTime.now(); });
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -176,6 +213,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _logout() async {
+    // Yerel oturumu temizlemeden ÖNCE sunucuya haber verilir (token/firma
+    // hâlâ geçerliyken) — aksi halde istek kimliksiz kalır ve arka plandaki
+    // saatlik tarama bu kullanıcı için FIRM_CODE'u NULL'a çekmeyi kaçırır.
+    await NativeNotificationService.syncLogout();
     // clearOfflineCache: true — aksi halde çıkış yapılsa bile eski kullanıcı
     // adı/şifre/firma listesi cihazda kalır ve bir sonraki "sunucuya
     // ulaşılamadı" anında SESSİZCE o eski (artık yanlış olabilecek) veriyle
@@ -193,19 +234,59 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
+    // Native + extra kategoriler TEK bir akan listede birleşir, en çok
+    // sorunlu olan en üstte — ayrı ayrı "kategori kutuları" taramak yerine
+    // kullanıcı doğrudan en önemliyi görür (bkz. "az yorucu, akan tasarım"
+    // talimatı).
+    final items = <_CategoryItem>[
+      for (final t in _summaryTypes)
+        _CategoryItem(
+          label: nativeTypeLabel(t),
+          icon: _iconForNativeType(t),
+          color: _colorForNativeType(t),
+          count: _categoryCounts[t],
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute(
+                builder: (_) => NotificationReportsScreen(initialType: t)));
+            _loadCategorySummary();
+          },
+        ),
+      for (final t in ExtraReportType.values)
+        _CategoryItem(
+          label: t.label,
+          icon: t.icon,
+          color: t.color,
+          count: _extraCategoryCounts[t],
+          onTap: () async {
+            await Navigator.push(context, MaterialPageRoute(
+                builder: (_) => ExtraReportsScreen(initialType: t)));
+            _loadCategorySummary();
+          },
+        ),
+    ]..sort((a, b) => (b.count ?? -1).compareTo(a.count ?? -1));
+
     return Scaffold(
       backgroundColor: cs.surfaceContainerLowest,
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('SM Guard',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-            if (Session.selectedFirmName != null)
-              Text(Session.firmDisplayName,
-                  style: const TextStyle(fontSize: 12)),
-          ],
-        ),
+        titleSpacing: 12,
+        title: Row(children: [
+          _ProfileAvatar(photoPath: Session.profilePhotoPath, cs: cs, radius: 16),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(Session.displayName,
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                    overflow: TextOverflow.ellipsis),
+                Text(Session.firmDisplayName,
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                    overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+        ]),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -233,25 +314,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onRefresh: _refreshAll,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
                 child: ResponsiveCenter(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _SessionCard(lastRefresh: _lastRefresh),
-                    const SizedBox(height: 16),
+                    _SummaryStrip(
+                      totalActive: _totalActiveCount,
+                      critical: _criticalCount,
+                      todayNew: _todayNewCount,
+                      loading: _categoryLoading || _loading,
+                    ),
+                    const SizedBox(height: 14),
 
                     Row(children: [
                       Expanded(
-                        child: _QuickAccessButton(
+                        child: _QuickAccessChip(
                           icon: Icons.people_alt_outlined,
                           label: 'Cari Kartlar',
                           onTap: () => Navigator.push(context,
                               MaterialPageRoute(builder: (_) => const CustomerCardsScreen())),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: _QuickAccessButton(
+                        child: _QuickAccessChip(
                           icon: Icons.inventory_2_outlined,
                           label: 'Stok Kartları',
                           onTap: () => Navigator.push(context,
@@ -259,70 +345,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ]),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 22),
 
-                    // ── Kategori Özeti — Ayarlar'daki eşiklere göre gerçek
-                    // sayılar, tek dokunuşla ilgili rapora gider ──────────
+                    // ── Uyarı kategorileri — en sorunlu en üstte, tek akan liste ──
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const _Label(text: 'Kategori Özeti'),
+                        const _SectionHeading(text: 'Uyarı Kategorileri'),
                         if (_categoryLoading)
                           const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    GridView.count(
-                      crossAxisCount: Responsive.gridColumns(context),
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 10,
-                      crossAxisSpacing: 10,
-                      childAspectRatio: 2.4,
+                    const SizedBox(height: 6),
+                    ...items.map((it) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _CategoryRow(item: it),
+                        )),
+                    const SizedBox(height: 18),
+
+                    // ── Son bildirimler — NOTIFICATION_LOG, tek gerçek kaynak ──
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        for (final t in _summaryTypes)
-                          _CategorySummaryCard(
-                            label: nativeTypeLabel(t),
-                            icon: _iconForNativeType(t),
-                            color: _colorForNativeType(t),
-                            count: _categoryCounts[t],
-                            onTap: () async {
-                              await Navigator.push(context, MaterialPageRoute(
-                                  builder: (_) => NotificationReportsScreen(initialType: t)));
-                              _loadCategorySummary();
+                        const _SectionHeading(text: 'Son Bildirimler'),
+                        Row(children: [
+                          if (_nativeUnreadCount > 0)
+                            TextButton(
+                              onPressed: () async {
+                                final ok = await NativeNotificationService.markAllRead();
+                                if (ok) _loadNative();
+                              },
+                              style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                              child: const Text('Tümünü Okundu Yap', style: TextStyle(fontSize: 11.5)),
+                            ),
+                          TextButton(
+                            onPressed: () async {
+                              await Navigator.push(context,
+                                  MaterialPageRoute(builder: (_) => const NativeNotificationsScreen()));
+                              _loadNative();
                             },
+                            style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                            child: const Text('Tümünü Gör', style: TextStyle(fontSize: 11.5)),
                           ),
-                        for (final t in ExtraReportType.values)
-                          _CategorySummaryCard(
-                            label: t.label,
-                            icon: t.icon,
-                            color: t.color,
-                            count: _extraCategoryCounts[t],
-                            onTap: () async {
-                              await Navigator.push(context, MaterialPageRoute(
-                                  builder: (_) => ExtraReportsScreen(initialType: t)));
-                              _loadCategorySummary();
-                            },
-                          ),
+                        ]),
                       ],
                     ),
-                    const SizedBox(height: 20),
-
-                    // ── Sistem Bildirimleri — tek gerçek veri kaynağı ──────
-                    _NativeNotificationSection(
-                      unreadCount: _nativeUnreadCount,
-                      recent: _nativeRecent,
-                      onOpenAll: () async {
-                        await Navigator.push(context,
-                            MaterialPageRoute(builder: (_) => const NativeNotificationsScreen()));
-                        _loadNative();
-                      },
-                      onMarkAllRead: () async {
-                        final ok = await NativeNotificationService.markAllRead();
-                        if (ok) _loadNative();
-                      },
-                    ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 6),
+                    if (_nativeRecent.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text('Bildirim yok.', style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                      )
+                    else
+                      ..._nativeRecent.map((n) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _NotificationRow(notification: n),
+                          )),
                   ],
                 )),
               ),
@@ -333,13 +411,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
 // ─── Widget'lar ───────────────────────────────────────────────────────────────
 
-class _Label extends StatelessWidget {
+class _SectionHeading extends StatelessWidget {
   final String text;
-  const _Label({required this.text});
+  const _SectionHeading({required this.text});
 
   @override
   Widget build(BuildContext context) {
-    return Text(text, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14));
+    final cs = Theme.of(context).colorScheme;
+    return Text(text.toUpperCase(),
+        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5, letterSpacing: 0.6, color: cs.onSurfaceVariant));
+  }
+}
+
+/// Native + extra kategorileri TEK bir listede birleştirmek için ortak,
+/// hafif veri taşıyıcı — bkz. build()'teki sıralama.
+class _CategoryItem {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final int? count;
+  final VoidCallback onTap;
+  const _CategoryItem({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.count,
+    required this.onTap,
+  });
+}
+
+/// Üst özet şeridi — tek bakışta genel durum. 3 rakam da gerçek veriden
+/// hesaplanır (bkz. _loadCategorySummary / _loadNative), hiçbiri uydurma
+/// değildir.
+class _SummaryStrip extends StatelessWidget {
+  final int totalActive;
+  final int critical;
+  final int todayNew;
+  final bool loading;
+  const _SummaryStrip({
+    required this.totalActive,
+    required this.critical,
+    required this.todayNew,
+    required this.loading,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    Widget stat(String value, String label, Color color) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(children: [
+              Text(loading ? '—' : value,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+              const SizedBox(height: 2),
+              Text(label,
+                  style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                  textAlign: TextAlign.center),
+            ]),
+          ),
+        );
+    return Row(children: [
+      stat('$totalActive', 'Toplam Aktif Uyarı', cs.primary),
+      const SizedBox(width: 8),
+      stat('$critical', 'Kritik Uyarı', const Color(0xFFC62828)),
+      const SizedBox(width: 8),
+      stat('$todayNew', 'Bugünkü Yeni', const Color(0xFFEF6C00)),
+    ]);
   }
 }
 
@@ -363,186 +505,80 @@ Color _colorForNativeType(NativeNotificationType t) {
   }
 }
 
-/// Ayarlar'daki eşiğe göre bir kategorinin GERÇEK, canlı sayısını gösteren
-/// kart — dokunulunca o kategorinin detaylı raporuna gider.
-/// Ortak kategori kartı — hem native (Düşük Stok vb.) hem extra (Sayım
-/// Farkı vb.) kategoriler AYNI görsel dili kullanır ("aynı kart yapısı"
-/// talimatı). Kategoriye özel bilgi sadece label/icon/color/count/onTap
-/// parametreleriyle verilir — yeni bir kategori eklemek bu widget'ta hiçbir
-/// değişiklik gerektirmez.
-class _CategorySummaryCard extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final Color color;
-  final int? count; // null = henüz yüklenmedi
-  final VoidCallback onTap;
-  const _CategorySummaryCard({
-    required this.label,
-    required this.icon,
-    required this.color,
-    required this.count,
-    required this.onTap,
-  });
+/// Bir kategorinin GERÇEK, canlı sayısını gösteren tek satır — tam renkli
+/// tint arka plan (kutu-içinde-kutu değil, düz akan liste), dokunulunca
+/// ilgili detay raporuna gider. Native (Düşük Stok vb.) ve extra (Sayım
+/// Farkı vb.) kategoriler AYNI görsel dili kullanır — yeni bir kategori
+/// eklemek bu widget'ta hiçbir değişiklik gerektirmez.
+class _CategoryRow extends StatelessWidget {
+  final _CategoryItem item;
+  const _CategoryRow({required this.item});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final hasIssues = (count ?? 0) > 0;
+    final hasIssues = (item.count ?? 0) > 0;
+    final tint = hasIssues ? item.color : cs.onSurfaceVariant;
     return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      onTap: item.onTap,
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: cs.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: hasIssues ? color.withOpacity(0.4) : cs.outlineVariant),
+          color: tint.withOpacity(hasIssues ? 0.09 : 0.05),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
-            child: Icon(icon, color: color, size: 18),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                count == null ? '—' : '$count',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700,
-                    color: hasIssues ? color : cs.onSurfaceVariant),
-              ),
-              Text(label,
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-class _SessionCard extends StatelessWidget {
-  final DateTime? lastRefresh;
-  const _SessionCard({this.lastRefresh});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final t = lastRefresh;
-    final timeStr = t != null
-        ? '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}'
-        : '--:--:--';
-
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: cs.outlineVariant)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(children: [
-          _ProfileAvatar(photoPath: Session.profilePhotoPath, cs: cs),
+          Icon(item.icon, color: tint, size: 20),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(Session.displayName,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(
-                'Firma: ${Session.firmDisplayName} (${Session.selectedFirmCode ?? "-"})',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-            ]),
+            child: Text(item.label,
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: cs.onSurface),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Icon(Icons.check_circle_outline, color: cs.primary, size: 18),
-            const SizedBox(height: 2),
-            Text(timeStr,
-                style: TextStyle(
-                    fontSize: 11,
-                    color: cs.onSurfaceVariant,
-                    fontFamily: 'monospace')),
-          ]),
+          Text(
+            item.count == null ? '—' : '${item.count}',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: tint),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.chevron_right, size: 18, color: cs.onSurfaceVariant),
         ]),
       ),
     );
   }
 }
 
-/// Native bildirim sistemi bölümü — tek gerçek, canlı veri kaynağı.
-class _NativeNotificationSection extends StatelessWidget {
-  final int unreadCount;
-  final List<NativeNotification> recent;
-  final VoidCallback onOpenAll;
-  final VoidCallback onMarkAllRead;
-
-  const _NativeNotificationSection({
-    required this.unreadCount,
-    required this.recent,
-    required this.onOpenAll,
-    required this.onMarkAllRead,
-  });
+/// Tek bir NOTIFICATION_LOG satırı — okunmamışsa renkli nokta + kalın metin,
+/// aksi halde soluk. Kategori kartlarıyla aynı akan, düz tasarım dili.
+class _NotificationRow extends StatelessWidget {
+  final NativeNotification notification;
+  const _NotificationRow({required this.notification});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final n = notification;
+    final color = _colorForNativeType(n.type);
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: cs.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.primary.withOpacity(0.3)),
+        color: n.isRead ? cs.onSurfaceVariant.withOpacity(0.05) : color.withOpacity(0.09),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
-          child: Row(children: [
-            Icon(Icons.notifications_active, size: 18, color: cs.primary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text('Sistem Bildirimleri',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: cs.primary)),
-            ),
-            if (unreadCount > 0)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(12)),
-                child: Text('$unreadCount', style: TextStyle(color: cs.onPrimary, fontSize: 11, fontWeight: FontWeight.bold)),
-              ),
-          ]),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          margin: const EdgeInsets.only(top: 4),
+          width: 8, height: 8,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: n.isRead ? cs.onSurfaceVariant : color),
         ),
-        if (recent.isEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-            child: Text('Bildirim yok.', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          )
-        else
-          ...recent.map((n) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                child: Row(children: [
-                  Icon(
-                    n.isRead ? Icons.check_circle_outline : Icons.circle,
-                    size: n.isRead ? 16 : 8,
-                    color: n.isRead ? cs.onSurfaceVariant : cs.primary,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(n.title,
-                          style: TextStyle(fontSize: 12.5, fontWeight: n.isRead ? FontWeight.normal : FontWeight.w600)),
-                      Text(n.body, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ]),
-                  ),
-                ]),
-              )),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: Row(children: [
-            TextButton(onPressed: onOpenAll, child: const Text('Tümünü Gör')),
-            if (unreadCount > 0)
-              TextButton(onPressed: onMarkAllRead, child: const Text('Tümünü Okundu Yap')),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(n.title,
+                style: TextStyle(fontSize: 13, fontWeight: n.isRead ? FontWeight.normal : FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(n.body, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
           ]),
         ),
       ]),
@@ -550,31 +586,30 @@ class _NativeNotificationSection extends StatelessWidget {
   }
 }
 
-class _QuickAccessButton extends StatelessWidget {
+class _QuickAccessChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _QuickAccessButton({required this.icon, required this.label, required this.onTap});
+  const _QuickAccessChip({required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
         decoration: BoxDecoration(
-          color: cs.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: cs.outlineVariant),
+          color: cs.primary.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 18, color: cs.primary),
+          Icon(icon, size: 17, color: cs.primary),
           const SizedBox(width: 8),
           Flexible(
             child: Text(label,
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: cs.primary),
                 overflow: TextOverflow.ellipsis),
           ),
         ]),
@@ -587,23 +622,25 @@ class _QuickAccessButton extends StatelessWidget {
 class _ProfileAvatar extends StatelessWidget {
   final String? photoPath;
   final ColorScheme cs;
-  const _ProfileAvatar({this.photoPath, required this.cs});
+  final double radius;
+  const _ProfileAvatar({this.photoPath, required this.cs, this.radius = 20});
 
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb && photoPath != null && photoPath!.isNotEmpty) {
       final file = File(photoPath!);
       if (file.existsSync()) {
-        return CircleAvatar(backgroundImage: FileImage(file), radius: 20);
+        return CircleAvatar(backgroundImage: FileImage(file), radius: radius);
       }
     }
     final initials = Session.displayName.isNotEmpty
         ? Session.displayName[0].toUpperCase()
         : '?';
     return CircleAvatar(
+      radius: radius,
       backgroundColor: cs.primaryContainer,
       child: Text(initials,
-          style: TextStyle(fontWeight: FontWeight.w700, color: cs.onPrimaryContainer)),
+          style: TextStyle(fontWeight: FontWeight.w700, color: cs.onPrimaryContainer, fontSize: radius * 0.75)),
     );
   }
 }

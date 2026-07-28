@@ -9,7 +9,7 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
-  String get appName => 'SM Guard';
+  String get appName => 'SMSuit EWP';
 
   @override
   String get appTagline => 'Erken Uyarı Sistemi';

@@ -12,21 +12,14 @@
 //
 // Backend'deki dbo.fn_CalculateCurrency fonksiyonu (SMMOBILE firma
 // veritabanı) kur verisini 214 sunucusu üzerinde GIGASOFT adında yerel,
-// merkezi 208 sunucusundaki GIGASOFT'tan BAĞIMSIZ bir veritabanından okur;
-// bu tabloda kur günlük olarak otomatik güncellenmiyor, elle girilmiş
-// birkaç satırdan ibaret. Backend tarafında bunu güncelleyen bir
-// job/prosedür yok. Bu istemci tarafından düzeltilebilecek bir durum
-// değil — bu yüzden ERP kuru 2 günden eskiyse, anahtarsız/ücretsiz bir
-// dış kaynaktan (Frankfurter.app — Avrupa Merkez Bankası verisi, TRY
-// dahil) güncel kur günde bir kez çekilip cihazda önbelleğe alınır (bkz.
-// _loadExternalFallback). Hangi kaynağın kullanıldığı UI'da her zaman
-// açıkça belirtilir (rateSourceLabel) — "ERP kuru" ile "harici kaynak"
-// birbirine karıştırılmaz. Kalıcı çözüm backend'e bir günlük kur
-// güncelleme job'ı eklemektir.
+// merkezi 208 sunucusundaki GIGASOFT'tan BAĞIMSIZ bir veritabanından okur.
+// Kur tamamen bu ERP kaynağından gelir — dış bir servise (Frankfurter.app
+// vb.) hiç bağlanılmaz. ERP kuru güncellenmemişse (2 günden eski) UI'da
+// "kur güncel değil" uyarısı gösterilir (bkz. isRateStale, rateSourceLabel)
+// ama sayı yine de ERP'den gelen son bilinen kurla hesaplanır — hiçbir
+// harici veya uydurma değer kullanılmaz.
 
-import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'sm_mobile_client.dart';
 
 // Türkçe binlik/ondalık ayraçlarıyla gösterim: 302444.87 → "302.444,87".
@@ -84,10 +77,10 @@ class ExchangeRate {
 /// (code=5, explanation="TÜRK LİRASI", symbol="TL").
 const int kTlCurrencyCode = 5;
 
-// ERP para birimi kodu → ISO 4217 sembolü — sadece Frankfurter.app dış
-// kaynağına sorarken kullanılır (1=DOLAR/USD, 2=EURO/EUR, 3=İNGİLİZ STERLİNİ/GBP).
+// ERP para birimi kodu → ISO 4217 sembolü — /api/Currencies'te sembol
+// gelmeyen (nadir) durumlar için yedek gösterim (1=DOLAR/USD, 2=EURO/EUR,
+// 3=İNGİLİZ STERLİNİ/GBP).
 const Map<int, String> _erpCodeToIso = {1: 'USD', 2: 'EUR', 3: 'GBP'};
-const _externalCacheKey = 'currency_external_fallback_v1';
 const _erpStaleAfter = Duration(days: 2);
 
 class CurrencyService {
@@ -99,14 +92,12 @@ class CurrencyService {
   DateTime? _loadedAt;
   bool _loading = false;
 
-  // ERP kuru 2 günden eskiyse devreye giren, günde bir kez cihazda
-  // önbelleklenen yedek kaynak (bkz. dosya üstü not).
-  Map<int, double>? _externalTlPerUnit; // ERP kodu → 1 birimin TL karşılığı
-  DateTime? _externalFetchedAt;
-
   bool get isLoaded => _loadedAt != null;
 
-  bool get isUsingExternalRate => _externalTlPerUnit != null && (rateDate == null || DateTime.now().difference(rateDate!) >= _erpStaleAfter);
+  /// ERP kuru [_erpStaleAfter]'dan eski mi (ya da hiç yok mu)? UI, bu
+  /// durumda "kur güncel değil" uyarısı göstermeli — ama dönüşüm yine de
+  /// bu (eski) kurla yapılmaya devam eder, hiçbir dış kaynağa düşülmez.
+  bool get isRateStale => rateDate == null || DateTime.now().difference(rateDate!) >= _erpStaleAfter;
 
   /// En son kur güncelleme tarihi (ERP kaynağı) — arayüzde "kur tarihi: ..."
   /// olarak gösterilmeli, "bugünün kuru" olarak sunulmamalı.
@@ -116,14 +107,10 @@ class CurrencyService {
         null, (latest, d) => latest == null || d.isAfter(latest) ? d : latest);
   }
 
-  /// UI'da gösterilecek, hangi kaynağın kullanıldığını AÇIKÇA belirten metin
-  /// — "ERP kuru" ile "harici kaynak" asla birbirine karıştırılmaz.
+  /// UI'da gösterilecek kur kaynağı/tazelik metni.
   String get rateSourceLabel {
-    if (isUsingExternalRate && _externalFetchedAt != null) {
-      return 'Harici kaynak (ECB/Frankfurter), ${_fmtDate(_externalFetchedAt!)} — ERP kuru güncel değil';
-    }
-    if (rateDate != null) return 'ERP kuru, ${_fmtDate(rateDate!)}';
-    return 'Kur verisi yok';
+    if (rateDate == null) return 'Kur verisi yok';
+    return isRateStale ? 'ERP kuru, ${_fmtDate(rateDate!)} — güncel değil' : 'ERP kuru, ${_fmtDate(rateDate!)}';
   }
 
   String _fmtDate(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
@@ -156,70 +143,6 @@ class CurrencyService {
     } finally {
       _loading = false;
     }
-    // ERP kuru eskiyse günlük dış kaynağı devreye al (bkz. dosya üstü not).
-    if (rateDate == null || DateTime.now().difference(rateDate!) >= _erpStaleAfter) {
-      await _loadExternalFallback();
-    }
-  }
-
-  /// Günde bir kez (cihazda tarih damgalı önbellek) Frankfurter.app'ten
-  /// (ECB verisi, anahtarsız, ücretsiz, TRY dahil) güncel kur çeker.
-  /// Ağ hatası olursa sessizce vazgeçer — dönüşüm null döner, uydurma yok.
-  Future<void> _loadExternalFallback() async {
-    final prefs = await SharedPreferences.getInstance();
-    final cached = prefs.getString(_externalCacheKey);
-    final today = DateTime.now();
-    final todayKey = '${today.year}-${today.month}-${today.day}';
-    if (cached != null && cached.startsWith('$todayKey|')) {
-      _parseExternalCache(cached);
-      return;
-    }
-    try {
-      final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 10)));
-      final res = await dio.get('https://api.frankfurter.dev/v1/latest', queryParameters: {
-        'base': 'TRY',
-        'symbols': _erpCodeToIso.values.join(','),
-      });
-      if (res.statusCode == 200 && res.data is Map && res.data['rates'] is Map) {
-        final rates = Map<String, dynamic>.from(res.data['rates']);
-        final tlPerUnit = <int, double>{};
-        for (final entry in _erpCodeToIso.entries) {
-          final tryPerUnitForeign = (rates[entry.value] as num?)?.toDouble();
-          // Frankfurter base=TRY → "1 TRY = X YABANCI" döner; bize gereken
-          // TERSİ ("1 YABANCI = kaç TL") olduğu için ters çeviriyoruz.
-          if (tryPerUnitForeign != null && tryPerUnitForeign > 0) {
-            tlPerUnit[entry.key] = 1 / tryPerUnitForeign;
-          }
-        }
-        if (tlPerUnit.isNotEmpty) {
-          _externalTlPerUnit = tlPerUnit;
-          _externalFetchedAt = today;
-          final serialized = tlPerUnit.entries.map((e) => '${e.key}=${e.value}').join(',');
-          await prefs.setString(_externalCacheKey, '$todayKey|$serialized');
-        }
-      }
-    } catch (_) {
-      // Sessiz — dış kaynak da erişilemezse ERP'nin (eski de olsa) kuru
-      // kullanılmaya devam eder; hiçbir sayı UYDURULMAZ.
-    }
-  }
-
-  void _parseExternalCache(String cached) {
-    final parts = cached.split('|');
-    if (parts.length != 2) return;
-    final map = <int, double>{};
-    for (final pair in parts[1].split(',')) {
-      final kv = pair.split('=');
-      if (kv.length == 2) {
-        final code = int.tryParse(kv[0]);
-        final rate = double.tryParse(kv[1]);
-        if (code != null && rate != null) map[code] = rate;
-      }
-    }
-    if (map.isNotEmpty) {
-      _externalTlPerUnit = map;
-      _externalFetchedAt = DateTime.now();
-    }
   }
 
   String symbolFor(int code) {
@@ -229,20 +152,13 @@ class CurrencyService {
     return _erpCodeToIso[code] ?? '';
   }
 
-  /// [amount] tutarını [fromCode] para biriminden TL karşılığına çevirir.
-  /// ERP kuru güncelse (2 günden yeni) ERP kuru, değilse günlük dış kaynak
-  /// kullanılır. Hiçbir kur bulunamazsa null döner.
+  /// [amount] tutarını [fromCode] para biriminden TL karşılığına çevirir,
+  /// yalnızca ERP kurunu kullanarak (eski de olsa — bkz. isRateStale).
+  /// Kur bulunamazsa null döner, hiçbir sayı uydurulmaz.
   double? convertToTl(double amount, int fromCode) {
     if (fromCode == kTlCurrencyCode) return amount;
-    if (isUsingExternalRate) {
-      final rate = _externalTlPerUnit![fromCode];
-      if (rate != null) return amount * rate;
-    }
     final match = _rates.where((r) => r.baseCurrency == kTlCurrencyCode && r.targetCurrency == fromCode);
     if (match.isNotEmpty && match.first.buyingPrice > 0) return amount * match.first.buyingPrice;
-    // ERP kuru bulunamadıysa dış kaynak varsa (henüz "resmi olarak eski"
-    // sayılmasa bile) son çare olarak onu dene.
-    final fallback = _externalTlPerUnit?[fromCode];
-    return fallback != null ? amount * fallback : null;
+    return null;
   }
 }

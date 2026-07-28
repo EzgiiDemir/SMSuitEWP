@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// Uygulama adı — genellikle çevrilmez ama altyapı gereği burada tutulur.
   ///
   /// In tr, this message translates to:
-  /// **'SM Guard'**
+  /// **'SMSuit EWP'**
   String get appName;
 
   /// No description provided for @appTagline.

@@ -3,9 +3,40 @@
 // Backend ekibinin kurduğu, canlıda GERÇEKTEN veri ürettiği doğrulanmış
 // native bildirim sistemi (bkz. native_notification_model.dart üst yorumu).
 
+import 'package:dio/dio.dart';
+import '../../core/ewp_settings.dart';
+import '../../core/session.dart';
 import '../../core/sm_mobile_client.dart';
 import 'native_notification_model.dart';
 import 'native_notification_report_models.dart';
+
+/// Sunucudaki IIS PUT isteklerini engellediği (405) sürece devreye giren
+/// geçici köprü servisi — bkz. backend_handoff/notification_bridge/README.md.
+/// EwpSettings.notificationBridgeUrl boşsa bu tamamen devre dışıdır ve
+/// hiçbir davranış değişmez (native API'ye gidilir, o da 405 alır — bugünkü
+/// mevcut durum). Adres girildiğinde şeffafça devreye girer.
+Future<bool> _bridgePost(String path, {Map<String, dynamic>? queryParameters, dynamic data}) async {
+  try {
+    final dio = Dio(BaseOptions(
+      baseUrl: EwpSettings.notificationBridgeUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 15),
+      validateStatus: (s) => s != null && s < 500,
+    ));
+    final res = await dio.post(
+      path,
+      queryParameters: queryParameters,
+      data: data,
+      options: Options(
+        headers: {'X-Bridge-Key': EwpSettings.notificationBridgeApiKey},
+        contentType: data != null ? Headers.jsonContentType : null,
+      ),
+    );
+    return res.statusCode == 200;
+  } catch (_) {
+    return false;
+  }
+}
 
 class NativeNotificationPage {
   final List<NativeNotification> items;
@@ -47,6 +78,9 @@ class NativeNotificationService {
   }
 
   static Future<bool> markRead(int id) async {
+    if (EwpSettings.notificationBridgeEnabled) {
+      return _bridgePost('/bridge/notifications/$id/read');
+    }
     try {
       final res = await SmMobileClient.instance.put('/api/Notifications/$id/read');
       return res.statusCode == 200;
@@ -56,6 +90,9 @@ class NativeNotificationService {
   }
 
   static Future<bool> markAllRead() async {
+    if (EwpSettings.notificationBridgeEnabled) {
+      return _bridgePost('/bridge/notifications/read-all', queryParameters: {'userCode': Session.userCode});
+    }
     try {
       final res = await SmMobileClient.instance.put('/api/Notifications/read-all');
       return res.statusCode == 200;
@@ -76,12 +113,63 @@ class NativeNotificationService {
   }
 
   static Future<bool> updateSetting(NativeNotificationSetting setting) async {
+    if (EwpSettings.notificationBridgeEnabled) {
+      return _bridgePost(
+        '/bridge/notification-settings/${nativeTypeToInt(setting.type)}',
+        data: {...setting.toUpdateJson(), 'userCode': Session.userCode},
+      );
+    }
     try {
       final res = await SmMobileClient.instance.put(
         '/api/NotificationSettings/${nativeTypeToInt(setting.type)}',
         data: setting.toUpdateJson(),
       );
       return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// PUT /api/NotificationSettings/session?firmCode=... — kullanıcının aktif
+  /// firmasını sunucudaki NOTIFICATION_SETTINGS.FIRM_CODE alanına yazar.
+  /// Bu, her isteğe eklenen X-FirmCode header'ından FARKLI bir mekanizma:
+  /// arka planda saatlik çalışan bildirim taramasının (Hangfire job) HANGİ
+  /// firmayı kontrol edeceğini belirler — canlıda FIRM_CODE hep NULL
+  /// görüldü, çünkü istemci bu uca hiç çağrı yapmıyordu. Firma seçilir/
+  /// değişir değişmez çağrılmalı (bkz. firm_select_screen.dart).
+  ///
+  /// NOT: Sorgu parametresi adı ("firmCode") başka bir istemcinin referans
+  /// kodundan çıkarıldı, bu uç swagger'da parametre belgelemiyor — sunucu
+  /// tarafındaki PUT engeli (405, IIS/WebDAV) kalktığında canlı doğrulanmalı.
+  static Future<bool> syncSession() async {
+    final firmCode = Session.selectedFirmCode;
+    if (firmCode == null) return false;
+    if (EwpSettings.notificationBridgeEnabled) {
+      return _bridgePost('/bridge/session', queryParameters: {'userCode': Session.userCode, 'firmCode': firmCode});
+    }
+    try {
+      final res = await SmMobileClient.instance.put(
+        '/api/NotificationSettings/session',
+        queryParameters: {'firmCode': firmCode},
+      );
+      return res.statusCode == 200 || res.statusCode == 204;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// POST /api/NotificationSettings/logout — FIRM_CODE'u NULL'a çeker,
+  /// böylece çıkış yapmış kullanıcıya arka plan taramasından bildirim
+  /// üretilmeye devam edilmez. Çağıran taraf bunu, oturumu (token/firma)
+  /// yerelde TEMİZLEMEDEN ÖNCE çağırmalı (bkz. dashboard_screen.dart
+  /// _logout, settings_screen.dart) — aksi halde istek kimliksiz kalır.
+  static Future<bool> syncLogout() async {
+    if (EwpSettings.notificationBridgeEnabled) {
+      return _bridgePost('/bridge/logout', queryParameters: {'userCode': Session.userCode});
+    }
+    try {
+      final res = await SmMobileClient.instance.post('/api/NotificationSettings/logout');
+      return res.statusCode == 200 || res.statusCode == 204;
     } catch (_) {
       return false;
     }

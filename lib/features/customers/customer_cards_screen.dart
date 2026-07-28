@@ -10,10 +10,13 @@ import '../../core/insight_engine.dart';
 import '../../core/insight_panel.dart';
 import '../../core/pdf_export_service.dart';
 import '../../core/responsive.dart';
+import '../../core/seen_store.dart';
 import '../../core/session.dart';
 import 'customer_card_model.dart';
 import 'customer_detail_screen.dart';
 import 'customer_service.dart';
+
+const _seenNamespace = 'customerCards';
 
 /// CustomerCard'ta zaten hesaplanan durumlardan (isOverLimit/hasDebt)
 /// türetilen, birbirini dışlayan 4 durum filtresi.
@@ -71,6 +74,16 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
   CustomerStatusFilter _statusFilter = CustomerStatusFilter.all;
   CustomerSort _sort = CustomerSort.nameAsc;
 
+  // "Görüldü" işareti listeden kaldırmaz, isteyen "Sadece Görülmeyenler" ile
+  // daraltabilir (bkz. seen_store.dart) — detay ekranındaki toggle ile işaretlenir.
+  Set<String> _seenKeys = {};
+  bool _onlyUnseen = false;
+
+  Future<void> _loadSeenKeys() async {
+    final keys = await SeenStore.getAll(_seenNamespace);
+    if (mounted) setState(() => _seenKeys = keys);
+  }
+
   // Durum filtreleri (Limit Aşan vb.) sunucudan sayfalı gelen tek bir
   // sayfayı değil, TÜM cari listesini taramalıdır — aksi halde sonraki
   // sayfalardaki eşleşmeler kaçırılır. Bu yüzden herhangi bir durum
@@ -108,6 +121,7 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
     CurrencyService.instance.ensureLoaded().then((_) { if (mounted) setState(() {}); });
     _load();
     _scanAll();
+    _loadSeenKeys();
   }
 
   @override
@@ -193,6 +207,7 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
     final source = needsFullScan ? (_allCardsScanned ?? const <CustomerCard>[]) : _cards;
     final result = source.where((c) {
       if (!_statusFilter.matches(c)) return false;
+      if (_onlyUnseen && _seenKeys.contains(c.code)) return false;
       if (_search.trim().isNotEmpty) {
         final q = _search.trim().toLowerCase();
         if (!c.name.toLowerCase().contains(q) && !c.code.toLowerCase().contains(q)) {
@@ -316,6 +331,15 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
                     ),
                     const SizedBox(width: 6),
                   ],
+                  FilterChip(
+                    avatar: Icon(_onlyUnseen ? Icons.visibility_off : Icons.visibility_off_outlined, size: 14),
+                    label: const Text('Sadece Görülmeyenler'),
+                    selected: _onlyUnseen,
+                    onSelected: (v) => setState(() => _onlyUnseen = v),
+                    visualDensity: VisualDensity.compact,
+                    labelStyle: const TextStyle(fontSize: 11.5),
+                    showCheckmark: false,
+                  ),
                 ]),
               ),
               const SizedBox(height: 8),
@@ -382,8 +406,12 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
                                   }
                                   return _CustomerTile(
                                     card: filtered[idx],
-                                    onTap: () => Navigator.push(context,
-                                        MaterialPageRoute(builder: (_) => CustomerDetailScreen(card: filtered[idx]))),
+                                    isSeen: _seenKeys.contains(filtered[idx].code),
+                                    onTap: () async {
+                                      await Navigator.push(context,
+                                          MaterialPageRoute(builder: (_) => CustomerDetailScreen(card: filtered[idx])));
+                                      _loadSeenKeys();
+                                    },
                                   );
                                 },
                               ),
@@ -399,7 +427,8 @@ class _CustomerCardsScreenState extends State<CustomerCardsScreen> {
 class _CustomerTile extends StatelessWidget {
   final CustomerCard card;
   final VoidCallback onTap;
-  const _CustomerTile({required this.card, required this.onTap});
+  final bool isSeen;
+  const _CustomerTile({required this.card, required this.onTap, this.isSeen = false});
 
   @override
   Widget build(BuildContext context) {
@@ -416,11 +445,15 @@ class _CustomerTile extends StatelessWidget {
       child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: cs.surface,
+        color: isSeen ? cs.surfaceContainerLowest : cs.surface,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: riskColor?.withOpacity(0.4) ?? cs.outlineVariant),
       ),
       child: Row(children: [
+        if (isSeen) ...[
+          Icon(Icons.check_circle, size: 16, color: Colors.green.shade600),
+          const SizedBox(width: 8),
+        ],
         CircleAvatar(
           backgroundColor: riskColor?.withOpacity(0.12) ?? cs.primaryContainer,
           child: Text(

@@ -1,6 +1,6 @@
 // lib/features/customers/customer_service.dart
 //
-// Gerçek SM Mobile API'den (192.168.128.153) canlı cari kart verisi
+// Gerçek SM Mobile API'den (192.168.128.195) canlı cari kart verisi
 // DOĞRUDAN çekilir (EwpLocalApi yok).
 // regionFilterOn/personnelFilterOn = false: oturum sahibinin bölge/personel
 // kısıtı olmadan TÜM carileri görebilmesi için (genel tarama ekranı).
@@ -9,7 +9,7 @@ import '../../core/sm_mobile_client.dart';
 import 'customer_card_model.dart';
 
 class CustomerService {
-  // NOT: 192.168.128.153 büyük pageSize'larda (300+) zaman zaman 15-30sn'yi
+  // NOT: SM Mobile API büyük pageSize'larda (300+) zaman zaman 15-30sn'yi
   // aşıyor — bu, "current card tablosuna hatalı istek" gibi görünen asıl
   // sebepti (istek hatalı değildi, sunucu yavaştı). 100 + "kaydırınca daha
   // fazla yükle" hem hızlı hem güvenilir.

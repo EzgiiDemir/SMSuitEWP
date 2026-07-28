@@ -39,9 +39,10 @@ class _LoginScreenState extends State<LoginScreen> {
   // erişimi. Normalde bu Ayarlar ekranından yapılır.
   Future<void> _editServerUrl() async {
     final urlCtrl = TextEditingController(text: EwpSettings.smMobileApiUrl);
-    final codeCtrl = TextEditingController(
-      text: EwpSettings.smMobileServiceCode,
+    final passwordCtrl = TextEditingController(
+      text: EwpSettings.smMobileServerPassword,
     );
+    bool passwordVisible = false;
     String? testMsg;
     bool testing = false;
 
@@ -49,7 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
-          title: const Text('SM Mobile API Adresi'),
+          title: const Text('Sunucu Bağlantısı'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -58,8 +59,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextField(
                   controller: urlCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'API Adresi',
-                    hintText: 'http://192.168.128.153:1525',
+                    labelText: 'Api Adresi',
+                    hintText: 'http://192.168.128.195:1525',
                     border: OutlineInputBorder(),
                   ),
                   keyboardType: TextInputType.url,
@@ -67,11 +68,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
-                  controller: codeCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Servis Hesabı Kodu',
-                    hintText: '999',
-                    border: OutlineInputBorder(),
+                  controller: passwordCtrl,
+                  obscureText: !passwordVisible,
+                  decoration: InputDecoration(
+                    labelText: 'Şifre',
+                    hintText: 'Password1',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(passwordVisible ? Icons.visibility_off : Icons.visibility, size: 20),
+                      onPressed: () => setDialogState(() => passwordVisible = !passwordVisible),
+                    ),
                   ),
                 ),
                 if (testMsg != null) ...[
@@ -99,12 +105,19 @@ class _LoginScreenState extends State<LoginScreen> {
                       });
                       final settings = await EwpSettings.load();
                       await settings.setSmMobileApiUrl(urlCtrl.text);
-                      await settings.setSmMobileServiceCode(codeCtrl.text);
+                      await settings.setSmMobileServerPassword(passwordCtrl.text);
                       bool ok;
                       try {
+                        // requiresAuth:false — burada sadece SUNUCUNUN
+                        // ulaşılabilir olup olmadığı test edilir, gerçek
+                        // kimlik doğrulama değil. (Eski paylaşılan
+                        // servis-hesabı akışı — /api/Login/token — canlı
+                        // sunucuda artık YOK, 404 dönüyor; bu yüzden test
+                        // ARTIK ONA bağımlı değil.)
                         final res = await SmMobileClient.instance.get(
                           '/api/NotificationSettings',
                           includeFirmCode: false,
+                          requiresAuth: false,
                         );
                         ok = res.statusCode != null;
                       } catch (_) {
@@ -124,7 +137,13 @@ class _LoginScreenState extends State<LoginScreen> {
               child: const Text('Test Et'),
             ),
             TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
+              onPressed: () async {
+                // Test Et'e basmadan kapatılırsa da girilen değerler kaybolmasın.
+                final settings = await EwpSettings.load();
+                await settings.setSmMobileApiUrl(urlCtrl.text);
+                await settings.setSmMobileServerPassword(passwordCtrl.text);
+                if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+              },
               child: const Text('Kapat'),
             ),
           ],

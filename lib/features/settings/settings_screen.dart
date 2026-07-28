@@ -1,6 +1,6 @@
 // lib/features/settings/settings_screen.dart
 //
-// SM Guard Ayarlar ekranı.
+// SMSuit EWP Ayarlar ekranı.
 // Kullanıcı burada:
 //   • SM Mobile API sunucu adresini değiştirir
 //   • Profilini (görünen ad, fotoğraf) günceller
@@ -16,6 +16,7 @@ import '../../core/session.dart';
 import '../../core/sm_mobile_client.dart';
 import '../../core/storage_service.dart';
 import '../auth/login_screen.dart';
+import '../notifications/native_notification_service.dart';
 import '../notifications/native_notification_settings_section.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -35,7 +36,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   // Controllers — SM Mobile API
   final _smUrlCtrl        = TextEditingController();
-  final _smServiceCodeCtrl= TextEditingController();
+  final _smPasswordCtrl   = TextEditingController();
+  bool _smPasswordVisible = false;
 
   // Profil
   final _displayNameCtrl  = TextEditingController();
@@ -54,7 +56,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _settings              = s;
       _smUrlCtrl.text         = EwpSettings.smMobileApiUrl;
-      _smServiceCodeCtrl.text = EwpSettings.smMobileServiceCode;
+      _smPasswordCtrl.text    = EwpSettings.smMobileServerPassword;
       _displayNameCtrl.text  = s.profileDisplayName;
       _profilePhotoPath      = s.profilePhotoPath.isNotEmpty ? s.profilePhotoPath : null;
       _loading               = false;
@@ -64,18 +66,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _testEwpConnection() async {
     setState(() { _ewpTesting = true; _ewpTestMsg = null; });
     await _settings!.setSmMobileApiUrl(_smUrlCtrl.text);
-    await _settings!.setSmMobileServiceCode(_smServiceCodeCtrl.text);
+    await _settings!.setSmMobileServerPassword(_smPasswordCtrl.text);
     try {
       // Aktif firma koduyla (Session — GIGASOFT.FIRMS.CODE) gerçek bir istek
       // atarak test eder; "X-FirmCode" elle girilmez, seçili firmadan
-      // otomatik gelir (bkz. sm_mobile_client.dart).
+      // otomatik gelir (bkz. sm_mobile_client.dart). requiresAuth zaten
+      // varsayılan true — kullanıcı burada oturum açmış durumda, gerçek JWT
+      // kullanılır (eski, artık canlıda mevcut olmayan servis-hesabı
+      // akışına — /api/Login/token, 404 — DÜŞMEZ).
       final r = await SmMobileClient.instance.get('/api/NotificationSettings');
       final ok = r.statusCode == 200;
       setState(() {
         _ewpTestOk  = ok;
         _ewpTestMsg = ok
             ? 'SM Mobile API\'ye bağlandı! (Firma kodu: ${Session.selectedFirmCode ?? EwpSettings.smMobileFirmCode})'
-            : 'SM Mobile API\'ye ulaşılamadı (HTTP ${r.statusCode}). Adres/servis kodunu kontrol edin.';
+            : 'SM Mobile API\'ye ulaşılamadı (HTTP ${r.statusCode}). Adres/şifreyi kontrol edin.';
       });
     } catch (e) {
       setState(() { _ewpTestOk = false; _ewpTestMsg = 'Hata: $e'; });
@@ -89,7 +94,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _saving = true);
     try {
       await s.setSmMobileApiUrl(_smUrlCtrl.text);
-      await s.setSmMobileServiceCode(_smServiceCodeCtrl.text);
+      await s.setSmMobileServerPassword(_smPasswordCtrl.text);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -152,7 +157,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirm != true) return;
 
     // dashboard_screen.dart'taki _logout ile aynı mantık — bkz. oradaki
-    // clearOfflineCache notu (çıkışta eski oturum verisi tamamen silinmeli).
+    // clearOfflineCache notu (çıkışta eski oturum verisi tamamen silinmeli)
+    // ve syncLogout notu (sunucuya oturum temizlenmeden ÖNCE haber verilir).
+    await NativeNotificationService.syncLogout();
     await StorageService.clearSession(clearOfflineCache: true);
     if (mounted) {
       Navigator.of(context).pushAndRemoveUntil(
@@ -196,7 +203,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    for (final c in [_smUrlCtrl, _smServiceCodeCtrl, _displayNameCtrl]) {
+    for (final c in [_smUrlCtrl, _smPasswordCtrl, _displayNameCtrl]) {
       c.dispose();
     }
     super.dispose();
@@ -313,8 +320,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               TextFormField(
                 controller: _smUrlCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'SM Mobile API Adresi',
-                  hintText: 'http://192.168.128.153:1525',
+                  labelText: 'Api Adresi',
+                  hintText: 'http://192.168.128.195:1525',
                   prefixIcon: Icon(Icons.dns_outlined),
                   border: OutlineInputBorder(),
                   isDense: true,
@@ -323,13 +330,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 10),
               TextFormField(
-                controller: _smServiceCodeCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Servis Hesabı Kodu',
-                  hintText: '999',
-                  prefixIcon: Icon(Icons.person_pin_outlined),
-                  border: OutlineInputBorder(),
+                controller: _smPasswordCtrl,
+                obscureText: !_smPasswordVisible,
+                decoration: InputDecoration(
+                  labelText: 'Şifre',
+                  hintText: 'Password1',
+                  prefixIcon: const Icon(Icons.key_outlined),
+                  border: const OutlineInputBorder(),
                   isDense: true,
+                  suffixIcon: IconButton(
+                    icon: Icon(_smPasswordVisible ? Icons.visibility_off : Icons.visibility, size: 20),
+                    onPressed: () => setState(() => _smPasswordVisible = !_smPasswordVisible),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),

@@ -36,9 +36,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _pages = [
     _OnboardingPage(
       icon: Icons.shield_outlined,
-      title: 'SM Guard\'a Hoş Geldiniz',
+      title: 'SMSuit EWP\'ye Hoş Geldiniz',
       description:
-          'SM Guard, işletmenizdeki riskli ve olağandışı durumları gerçek '
+          'SMSuit EWP, işletmenizdeki riskli ve olağandışı durumları gerçek '
           'zamanlı olarak tespit edip size bildirir — zararına satış, düşük '
           'stok, cari risk ve daha fazlası.',
     ),

@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appName => 'SM Guard';
+  String get appName => 'SMSuit EWP';
 
   @override
   String get appTagline => 'Early Warning System';
